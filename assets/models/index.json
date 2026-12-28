@@ -1,0 +1,319 @@
+{
+  "hero": {
+    "file": "hero.glb",
+    "size": [
+      0.99438,
+      1.5,
+      0.76575
+    ],
+    "tris": 8983,
+    "tex": 1024,
+    "rig": "mixamorig",
+    "clips": {
+      "idle": 3,
+      "walk": 0.88,
+      "run": 0.59,
+      "wade": 1.26,
+      "pick": 0.86,
+      "wave": 1.58,
+      "look": 1.34,
+      "swept": 1.12
+    },
+    "bag": {
+      "mesh": "backpack",
+      "morph": "grow",
+      "weights": [
+        0,
+        0.25,
+        0.5,
+        0.75,
+        1
+      ]
+    }
+  },
+  "lighthouse_old": {
+    "file": "lighthouse_old.glb",
+    "size": [
+      3.27259,
+      7,
+      3.21104
+    ],
+    "tris": 7598,
+    "tex": 1024,
+    "stages": [
+      {
+        "stage": 0,
+        "description": "Трещины в стёклах, копоть и соль",
+        "file": "lighthouse_old.glb",
+        "lamp": 0,
+        "uvAdd": [
+          0,
+          0
+        ]
+      },
+      {
+        "stage": 1,
+        "description": "Заменены стёкла, тёплый фонарь",
+        "file": "lighthouse_old.glb",
+        "lamp": 0.28,
+        "uvAdd": [
+          0.5,
+          0
+        ]
+      },
+      {
+        "stage": 2,
+        "description": "Починены крыша и ограждение",
+        "file": "lighthouse_old.glb",
+        "lamp": 0.48,
+        "uvAdd": [
+          0,
+          0.5
+        ]
+      },
+      {
+        "stage": 3,
+        "description": "Заделаны сколы, побелена башня",
+        "file": "lighthouse_old.glb",
+        "lamp": 0.74,
+        "uvAdd": [
+          0.5,
+          0.5
+        ]
+      },
+      {
+        "stage": 4,
+        "description": "Свежая полоса и яркий фонарь",
+        "file": "lighthouse_new.glb",
+        "lamp": 1,
+        "uvAdd": [
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  "crate": {
+    "file": "crate.glb",
+    "size": [
+      0.76442,
+      0.62,
+      0.62264
+    ],
+    "tris": 1470,
+    "tex": 512
+  },
+  "steamship": {
+    "file": "steamship.glb",
+    "size": [
+      5.88436,
+      9,
+      13.39855
+    ],
+    "tris": 12395,
+    "tex": 1024,
+    "deckY": 3.38983,
+    "footprint": [
+      4,
+      7
+    ],
+    "bow": "+Z",
+    "breach": "-X",
+    "mirrorAxis": "X"
+  },
+  "anchor": {
+    "file": "anchor.glb",
+    "size": [
+      0.90017,
+      0.91,
+      0.43269
+    ],
+    "tris": 1210,
+    "tex": 512
+  },
+  "chest": {
+    "file": "chest.glb",
+    "size": [
+      0.87674,
+      0.69,
+      0.68829
+    ],
+    "tris": 1222,
+    "tex": 512
+  },
+  "lantern": {
+    "file": "lantern.glb",
+    "size": [
+      0.62565,
+      0.89,
+      0.50652
+    ],
+    "tris": 1318,
+    "tex": 512
+  },
+  "lens": {
+    "file": "lens.glb",
+    "size": [
+      0.94072,
+      0.84,
+      0.46907
+    ],
+    "tris": 902,
+    "tex": 512
+  },
+  "planks": {
+    "file": "planks.glb",
+    "size": [
+      0.88442,
+      0.52,
+      0.6255
+    ],
+    "tris": 1264,
+    "tex": 512
+  },
+  "rock_a": {
+    "file": "rock_a.glb",
+    "size": [
+      1.71954,
+      1.15,
+      1.00215
+    ],
+    "tris": 848,
+    "tex": 512
+  },
+  "rock_b": {
+    "file": "rock_b.glb",
+    "size": [
+      1.54875,
+      1.52,
+      1.38987
+    ],
+    "tris": 777,
+    "tex": 512
+  },
+  "rock_c": {
+    "file": "rock_c.glb",
+    "size": [
+      2.52598,
+      1.06,
+      1.8004
+    ],
+    "tris": 607,
+    "tex": 512
+  },
+  "boat_b": {
+    "file": "boat_b.glb",
+    "size": [
+      2.14813,
+      1.6,
+      3.95078
+    ],
+    "tris": 2213,
+    "tex": 512
+  },
+  "whale": {
+    "file": "whale.glb",
+    "size": [
+      4.70829,
+      4,
+      7.40748
+    ],
+    "tris": 7308,
+    "tex": 512,
+    "passage": {
+      "axis": "Z",
+      "width": 1.9,
+      "clearance": 1.8
+    },
+    "skull": "+Z"
+  },
+  "boat_a": {
+    "file": "boat_a.glb",
+    "size": [
+      2.25983,
+      1.6,
+      3.90369
+    ],
+    "tris": 2446,
+    "tex": 512
+  },
+  "shell": {
+    "file": "shell.glb",
+    "size": [
+      0.72671,
+      0.59,
+      0.41053
+    ],
+    "tris": 985,
+    "tex": 512
+  },
+  "lighthouse_new": {
+    "file": "lighthouse_new.glb",
+    "size": [
+      3.27259,
+      7,
+      3.21104
+    ],
+    "tris": 7598,
+    "tex": 1024,
+    "stage": 4
+  },
+  "hut": {
+    "file": "hut.glb",
+    "size": [
+      2.30787,
+      2.6,
+      2.44504
+    ],
+    "tris": 4042,
+    "tex": 512
+  },
+  "house_a": {
+    "file": "house_a.glb",
+    "size": [
+      3.16756,
+      4,
+      2.81974
+    ],
+    "tris": 3067,
+    "tex": 512
+  },
+  "belltower": {
+    "file": "belltower.glb",
+    "size": [
+      4.66488,
+      9,
+      4.66488
+    ],
+    "tris": 5251,
+    "tex": 512,
+    "bell": {
+      "mesh": "bell",
+      "pivot": [
+        0,
+        6.51,
+        0
+      ]
+    }
+  },
+  "net": {
+    "file": "net.glb",
+    "size": [
+      0.90922,
+      0.72,
+      0.59563
+    ],
+    "tris": 1266,
+    "tex": 512
+  },
+  "house_b": {
+    "file": "house_b.glb",
+    "size": [
+      6.76136,
+      4,
+      4.12552
+    ],
+    "tris": 3116,
+    "tex": 512
+  }
+}
