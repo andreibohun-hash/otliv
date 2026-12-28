@@ -66,7 +66,7 @@ function onGo(hit) {
   if (w.why === 'late') { const k = at(w.x, w.y); if (dare.key !== k || now - dare.at > PLAY.dare) { dare.key = k; dare.at = now; return refuse(w, 'late'); } log('event', 'dare', w.x + ',' + w.y); }
   go(w);
 }
-function refuse(w, why) { const h = heroCell(); view.event({ k: 'block', dx: Math.sign(w.x - h.x), dy: Math.sign(w.y - h.y), why: 'far', at: clock.now() }); audio.play.block(); buzz(12); ui.hint(why, clock.now(), 2600); note.way = why === 'late' ? w : null; note.until = clock.now() + 1500; log('event', 'refuse', why); }
+function refuse(w, why) { const h = heroCell(); view.event({ k: 'block', dx: Math.sign(w.x - h.x), dy: Math.sign(w.y - h.y), why: 'far', at: clock.now() }); audio.play.block(); buzz(12); ui.hint(why === 'late' ? 'dare' : why, clock.now(), why === 'late' ? PLAY.dare : 2600); note.way = why === 'late' ? w : null; note.until = clock.now() + 1500; log('event', 'refuse', why); }
 const note = { way: null, until: 0 }; // отказ ещё немного показывает красную дорогу
 function go(w) {
   if (!w) return; if (!S.run) { if (w.home) return; begin(clock.now()); } note.way = null; view.look?.(0, true); Object.assign(walk, { cells: w.cells.slice(), fast: !!w.home, tower: !!w.tower, goal: !!w.goal }); audio.play.tap();
@@ -89,7 +89,7 @@ function doStep(d, t0) {
   lastAct = t0; const e = ev[0], ms = stepMs(e, d.dx && d.dy), end = t0 + ms; walk.until = end; G.walked += ms; const goal = walk.goal, last = !walk.cells.length, tower = walk.tower;
   view.event({ ...e, at: t0, ms }); audio.play.step(e); if (S.run) ui.steps(S);
   later(end, now => { for (const x of ev.slice(1)) if (x.k !== 'swept' || !ev.some(q => q.k === 'cut')) show({ ...x, at: now, ms: 0 }, now); refresh(); input.again(); if (last && tower && C.nearTower(S)) ring(); });
-  if (ev.some(x => x.k === 'cut') && !goal) { stopWalk(); busy = Infinity; // отрезало: сначала видно, что закрылось, потом волна
+  if (ev.some(x => x.k === 'cut') && !goal) { stopWalk(); washing = true; busy = Infinity; // отрезало: сначала видно, что закрылось, потом волна
     const swept = ev.find(x => x.k === 'swept'); later(end + PLAY.cutPause, now => { busy = now; for (const x of swept ? [swept] : C.giveUp(S)) show({ ...x, at: now, ms: 0 }, now); refresh(); }); }
   if (ev.some(x => x.k === 'full')) stopWalk();
   if (ev.some(x => ENDS.has(x.k))) { stopWalk(); busy = Infinity; save(); input.drop(); aim.way = null; }
@@ -98,7 +98,7 @@ function later(t, f) { let i = due.length; while (i && due[i - 1].at > t) i--; d
 function flush(now) { while (due.length && due[0].at <= now) { const d = due.shift(); d.f(d.at); } }
 
 function begin(now) { // утро → поход
-  G.paid = 0; const ev = C.startDay(S); save(); mode = 'run'; titled = false; dockAt = 0; ui.title(false); guardHistory(); for (const e of ev) view.event({ ...e, at: now, ms: 0 }); view.camera('run'); refresh(); log('event', 'day', S.day); log('screen', 'run'); }
+  G.paid = 0; const ev = C.startDay(S); save(); mode = 'run'; titled = false; dockAt = 0; ui.dock(false); ui.title(false); guardHistory(); for (const e of ev) view.event({ ...e, at: now, ms: 0 }); view.camera('run'); refresh(); log('event', 'day', S.day); log('screen', 'run'); }
 
 /* =====================================================================
    ПОКАЗ СОБЫТИЙ
@@ -108,15 +108,16 @@ let scene = null; const startScene = (name, now, ms) => { if (ms > 1000) scene =
 function rush() { const now = clock.now(); if (!scene || now >= scene.end || scene.rushed) return; scene.rushed = true; view.skip?.(now); clock.set(clock.speed, PLAY.rush); log('input', 'rush', scene.name); }
 function endScene(now) { if (scene && now >= scene.end) { scene = null; if (clock.boost !== 1) clock.set(clock.speed); } }
 
-function refresh() { view.sync(S); ui.sync(S); }
+let washing = false; // смывает: шкала, рюкзак и лавка ждут, пока герой не окажется дома
+function refresh() { view.sync(S); if (!washing) ui.sync(S); }
 function show(e, now) {
   const ms = view.event(e) || 0; if (e.k !== 'pick') log('event', e.k, JSON.stringify(e).slice(0, 120));
   switch (e.k) {
     case 'pick': { audio.play.pick(e); buzz(10); const h = heroCell(); marks.float(h.x, h.y, '+' + e.value, now); ui.sync(S); ui.got(); log('event', 'pick', e.type); if (!learned('step')) { learn('step'); ui.hint('step', now, 5200); ui.pulse(); } else if (bagFull()) { ui.full(); ui.hint('full', now, 3600); } break; }
     case 'full': audio.play.full(); ui.full(); ui.hint('full', now, 3000); buzz(20); break;
     case 'lens': audio.play.lens(); buzz([15, 40, 25]); ui.hint('lens', now, 4200); learn('lens'); break;
-    case 'bell': audio.play.bell(); buzz([30, 60, 30]); ui.hint('bell', now, 2600); break;
-    case 'cut': audio.play.cut(); buzz(60); if (!(S.up.lamp === 4 && walk.goal)) ui.caption('cut', now, 1900); break;
+    case 'bell': audio.play.bell(); buzz([30, 60, 30]); if (!S.run?.cut) ui.hint('bell', now, 2600); break;
+    case 'cut': audio.play.cut(); buzz(60); ui.hint(null); if (!(S.up.lamp === 4 && walk.goal)) ui.caption('cut', now, 1900); break;
     case 'tower': audio.play.tower(); buzz([40, 30, 40]); busy = now + Math.min(ms, 700); ui.hint('tower', now, 2600); learn('tower'); ui.pulse(); break;
     case 'home': arrive(e.items, [], S.money, now); audio.play.home(); break;
     case 'lampUp': lampUp(e, now, ms); break;
@@ -125,7 +126,7 @@ function show(e, now) {
   }
 }
 function arrive(items, lost, money, now) { // дома: добыча на крыльцо, потом покупки
-  mode = 'home'; stopWalk(); walk.until = now; input.drop(); aim.way = null; marks.clear(); view.camera('home'); refresh(); save(); learn('home'); log('screen', 'home'); if (items.length || lost.length) learn('sold');
+  mode = 'home'; washing = false; stopWalk(); walk.until = now; input.drop(); aim.way = null; marks.clear(); view.camera('home'); refresh(); save(); learn('home'); log('screen', 'home'); if (items.length || lost.length) learn('sold');
   const d = items.length || lost.length ? ui.porch(items, lost, money, view.spot, PLAY.coins / clock.speed) : 0; busy = Math.max(Number.isFinite(busy) ? busy : 0, now + 350); dockAt = now + 350; G.shown += d; ui.dock(false); lastAct = now + d; }
 function lampUp(e, now, ms) { startScene('lampUp', now, ms); busy = dockAt = now + 300 + ms; G.shown += ms + 300; ui.dock(false); view.camera('lamp'); audio.play.lampUp(); buzz([20, 50, 40, 50, 80]); log('screen', 'lamp'); ui.hint(null); later(now + 900, t => { ui.caption('sea', t, ms - 1200, { a: C.CFG.day[e.level - 1], b: C.CFG.day[e.level] }); });
   later(now + ms, t => { view.camera('home'); busy = t + 100; dockAt = t + 250; lastAct = t; }); }
@@ -157,7 +158,7 @@ function hideHand() { if (!lessonKey) return; lessonKey = ''; ui.teach(null); ui
 function draw(now) {
   const run = mode === 'run', home = mode === 'home', d = { now, items: [], project: view.project, roof: run && C.CFG.bag[S.up.bag] > 8 ? 124 : 106 }; if (!run && !home || scene || run && !S.run) return marks.draw(d);
   const z = zone(), full = bagFull(), P = (x, y) => view.project(x, y); for (const o of S.world.items) { if (S.taken[o.id] || z.spare[at(o.x, o.y)] < 0) continue; d.items.push({ ...P(o.x, o.y), value: o.value, soft: full }); }
-  if (!S.run?.lens) { const next = S.world.lens.filter(o => !S.taken[o.id]).sort((a, b) => a.y - b.y)[0] || (S.up.lamp === 4 ? S.world.goal : null); if (next) { const near = z.spare[at(next.x, next.y)] >= 0; const q = P(next.x, next.y); d.prize = { ...q, near, up: q.py < 118, text: S.up.lamp === 4 && next === S.world.goal ? ui.word('goal') : ui.word('prize') }; } }
+  if (!S.run?.lens && !titled) { const next = S.world.lens.filter(o => !S.taken[o.id]).sort((a, b) => a.y - b.y)[0] || (S.up.lamp === 4 ? S.world.goal : null); if (next) { const near = z.spare[at(next.x, next.y)] >= 0; const q = P(next.x, next.y); d.prize = { ...q, near, up: q.py < 118, text: S.up.lamp === 4 && next === S.world.goal ? ui.word('goal') : ui.word('prize') }; } }
   if (towerOn() || home) for (const m of S.world.marks) if (m.model === 'belltower' && z.spare.some((s, i) => s >= 0 && Math.abs(i % W() - m.x) <= 2 && Math.abs((i / W() | 0) - m.y) <= 2)) d.tower = { ...P(m.x + .5, m.y + m.l), text: ui.word('tower10') };
   let w = aim.way, live = false; if (!w && now < note.until) w = note.way; if (!w && walk.cells.length) { const e = walk.cells[walk.cells.length - 1]; w = { x: e % W(), y: e / W() | 0, cells: walk.cells, ok: true, walking: true }; live = true; }
   if (w && w.cells.length) { const h = view.spot('hero'), hc = heroCell(), foot = walk.until > now ? { px: h.px, py: h.py + 14 } : P(hc.x, hc.y); d.route = { pts: [foot, ...w.cells.map(i => P(i % W(), i / W() | 0))], late: w.why === 'late', live, text: w.walking ? '' : w.why === 'late' ? ui.word('late') : ui.word(w.home ? 'homeIn' : 'cost', Math.ceil(w.cost)) }; }
@@ -185,7 +186,7 @@ let guarded = false; function guardHistory() { if (guarded !== false || window.t
 /* =====================================================================
    ЭКРАНЫ И ЧИТ
    ===================================================================== */
-function use(game) { S = game; due = []; scene = null; zoneKey = ''; if (clock.boost !== 1) clock.set(clock.speed); stopWalk(); walk.until = busy = 0; aim.way = note.way = null; input?.drop(); marks?.clear(); hideHand(); ui.hint(null); ui.hideEnd(); view.setWorld(S); }
+function use(game) { S = game; due = []; washing = false; scene = null; zoneKey = ''; if (clock.boost !== 1) clock.set(clock.speed); stopWalk(); walk.until = busy = 0; aim.way = note.way = null; input?.drop(); marks?.clear(); hideHand(); ui.hint(null); ui.hideEnd(); view.setWorld(S); }
 function goHome(title = false) { if (S.run) use(C.load(C.dump(S))); mode = 'home'; titled = title; ui.title(title); view.camera('home'); refresh(); dockAt = 0; ui.dock(true); lastAct = clock.now() - 1000; log('screen', title ? 'menu' : 'home'); }
 const STAGES = [{ day: 1, up: [0, 0, 0, 0] }, { day: 4, up: [1, 1, 1, 1] }, { day: 6, up: [2, 1, 2, 2] }, { day: 14, up: [3, 2, 3, 3] }, { day: 18, up: [4, 3, 4, 4] }]; // день, маяк, сапоги, рюкзак, мостки
 function stageGame(seed, k, day) { const g = C.newGame(seed), t = STAGES[k]; [g.up.lamp, g.up.boots, g.up.bag, g.up.road] = t.up; g.day = day || t.day; g.money = 6 + k * 6; for (let i = 0; i < k; i++) g.taken['L' + i] = true; const from = C.CFG.belts[k]; for (const o of g.world.items) if (o.y < from - 2 && !g.world.pockets.some(p => p.cells.includes(o.y * g.world.W + o.x))) g.taken[o.id] = true; return g; } // берег позади обобран, карманы целы
