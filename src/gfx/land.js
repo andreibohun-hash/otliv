@@ -2,6 +2,7 @@
 import { LOOK } from './look.js';
 import { T } from './bake.js';
 import { COMMON } from './glsl.js';
+import { ZONE } from './zone.js';
 
 const half = T.DataUtils.toHalfFloat, { VS } = LOOK, clamp = (x, a, b) => x < a ? a : x > b ? b : x, sst = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export function rnd(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -81,9 +82,12 @@ function pourFill(h, W, H) { const F = new Float32Array(h), seen = new Uint8Arra
 
 // Свет на песке: луч маяка на дороге домой и метка клетки, которая закрыла дорогу
 function makeMask(x0, y0, x1, y1) { const q = 4, W = (x1 - x0) * q, H = (y1 - y0) * q, d = new Uint8Array(W * H * 4), tex = new T.DataTexture(d, W, H, T.RGBAFormat, T.UnsignedByteType); tex.minFilter = tex.magFilter = T.LinearFilter; tex.needsUpdate = true; let key = '';
-  return { tex, draw(road, closes) { const k = JSON.stringify([road, closes]); if (k === key) return; key = k; d.fill(0); // road — точки [x, y] в метрах, closes — точка или null
+  return { tex, draw(road, closes, washed = []) { const k = JSON.stringify([road, closes, washed]); if (k === key) return; key = k; d.fill(0); // road — точки [x, y] в метрах, closes — точка или null
       const spot = (X, Y, r, c, a) => { const ci = (X - x0) * q, cj = (Y - y0) * q, R = Math.ceil(r * q * 1.6); for (let b = -R; b <= R; b++) for (let e = -R; e <= R; e++) { const I = Math.round(ci) + e, J = Math.round(cj) + b; if (I < 0 || J < 0 || I >= W || J >= H) continue; const v = a * 255 * Math.exp(-((I + .5 - ci) ** 2 + (J + .5 - cj) ** 2) / (r * q) ** 2), o = (J * W + I) * 4 + c; if (v > d[o]) d[o] = v; } };
-      for (let i = 0; i + 1 < road.length; i++) for (let t = 0; t < 1; t += .25) spot(road[i][0] + (road[i + 1][0] - road[i][0]) * t, road[i][1] + (road[i + 1][1] - road[i][1]) * t, .62, 0, 1); if (closes) spot(closes[0], closes[1], .75, 1, 1); tex.needsUpdate = true; } }; }
+      for (let i = 0; i + 1 < road.length; i++) for (let t = 0; t < 1; t += .25) spot(road[i][0] + (road[i + 1][0] - road[i][0]) * t, road[i][1] + (road[i + 1][1] - road[i][1]) * t, .62, 0, 1); if (closes) spot(closes[0], closes[1], .75, 1, 1);
+      // след волны у прибитой вещи: язык с моря, который огибает её со стороны дома; значение падает от середины к краю
+      for (const [X, Y] of washed) for (let j = Math.max(0, Math.floor((Y - 1.6 - y0) * q)); j < Math.min(H, (Y + 5 - y0) * q); j++) for (let i = Math.max(0, Math.floor((X - 2.2 - x0) * q)); i < Math.min(W, (X + 2.2 - x0) * q); i++) { const u = x0 + (i + .5) / q - X, v = y0 + (j + .5) / q - Y, w = 1.18 - .10 * v, a = v < .3 ? Math.hypot(u / w, (v - .3) / 1.25) : Math.abs(u) / w, k = clamp(1.25 - a * .75, 0, 1) * clamp((4.6 - v) / 2.6, 0, 1), o = (j * W + i) * 4 + 2; d[o] = Math.max(d[o], k * 255); }
+      tex.needsUpdate = true; } }; }
 
 // Линия прибоя: расстояние до границы сглаженного моря и связь с открытой водой. Считается окном вокруг камеры, один раз на отрезок подъёма;
 // в текстуре лежат оба конца отрезка (RG — откуда, BA — куда), между ними смешивает шейдер.
@@ -121,16 +125,16 @@ export const GRID = 'precision highp float; precision highp sampler2D; uniform f
 const v3 = a => `vec3(${a.map(x => x.toFixed(4)).join(', ')})`, DK = (.085 / VS).toFixed(4);
 export function sandMaterial(U) {
   return new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: U, vertexShader: GRID + 'out vec3 vW; void main() { vec3 q = vec3(position.x, 0., position.z + uGridZ); q.y = bedAt(q.xz); vW = q; gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.); }',
-    fragmentShader: COMMON + `in vec3 vW; out vec4 o; uniform vec3 uRoadC;
-void main() { vec2 p = vW.xz; vec4 B = texture(tLandB, landUV(p)); vec3 V = uCam - vW; float m = length(V); V /= m;
+    fragmentShader: COMMON + ZONE + `in vec3 vW; out vec4 o; uniform vec3 uRoadC;
+void main() { vec2 p = vW.xz; vec4 B = texture(tLandB, landUV(p)); vec3 V = uCam - vW; float m = length(V); V /= m; m *= FARK;
   // под водой рябь двигает рисунок дна — дешёвое преломление
-  float dz = (uWL - vW.y) * ${DK}; vec2 wob = (texture(tN2, p * .22 + uT * .013).xy + texture(tN2, p * .31 - uT * vec2(.016, .009)).xy - 1.) * .16 * sst(.0, .16, dz); p += wob; vec4 A = texture(tLandA, landUV(p)), M = texture(tMask, landUV(p));
+  float dz = (uWL - vW.y) * ${DK}; vec2 wob = (texture(tN2, p * .22 + uT * .013).xy + texture(tN2, p * .31 - uT * vec2(.016, .009)).xy - 1.) * .16 * sst(.0, .16, dz); p += wob; vec4 A = texture(tLandA, landUV(p)); A.b *= .42; vec4 M = texture(tMask, landUV(p));
   vec4 n1 = texture(tN1, p * .083), n2 = texture(tN1, p * .37 + .2), n3 = texture(tN1, p * vec2(.95, 1.5) + .6); float near = sst(34., 9., m);
   vec3 N = normalize(vec3(B.r + (n2.r - .5) * .16 + (n3.b - .5) * .08 * near, 1., B.g + (n2.g - .5) * .16 + (n3.b - .5) * .08 * near));
   float up = (vW.y - uWL) * ${DK}, upS = (vW.y - uWL) / ${VS.toFixed(4)}, wet = sst(uSoon, min(.02, uSoon * .3), up / ${DK} + (n1.g - .5) * .04);
   vec4 ds = texture(tN1, p * vec2(.24, .62) + .15), dt = texture(tN1, p * vec2(.80, 1.9) + .55); float brk = (ds.g - .5) * .34 + (dt.g - .5) * .12;
   // мокрое: лужи-зеркала, широкая полоса плёнки вдоль воды и в низинах
-  float pg = A.g + (n2.r - .5) * .10, pud = sst(.16, .26, pg) * sst(.3, .9, upS), rim = sst(.0, .16, pg) * (1. - pud), low = sst(.012, .080, A.a * ${DK} + (n2.r - .5) * .05) * sst(.0, .6, upS), shore = sst(6., .6, upS + (n1.g - .5) * 6. + (n2.r - .5) * 2.) * sst(-.2, .3, upS), sheet = max(shore, low * .85) * (1. - pud);
+  float pg = A.g + (n2.r - .5) * .10, pud = sst(.16, .26, pg) * sst(.3, .9, upS), rim = sst(.0, .16, pg) * (1. - pud), low = sst(.012, .080, A.a * ${DK} + (n2.r - .5) * .05) * sst(.0, .6, upS), shore = sst(6., .6, upS + (n1.g - .5) * 6. + (n2.r - .5) * 2.) * sst(-.2, .3, upS), wv = M.b + (n2.r - .5) * .16 + (n1.g - .5) * .12, wash = sst(.44, .58, wv), lip = exp(-pow((wv - .47) / .035, 2.)) * step(.02, M.b), sheet = max(max(shore, low * .85), wash * 1.6) * (1. - pud);
   // крупные пятна тёплого и холодного песка, зерно мелкое и тихое
   vec3 alb = uSandC * mix(vec3(.90, .92, .99), vec3(1.10, 1.05, .94), sst(.30, .72, n1.r)) * (.92 + .16 * n2.r); alb *= 1. + (n3.b - .5) * .20 * near; alb *= 1. - .10 * A.b;
   // всё, что ночью было под водой, сырое: песок темнее и холоднее, сухой только пригорок у дома
@@ -139,7 +143,7 @@ void main() { vec2 p = vW.xz; vec4 B = texture(tLandB, landUV(p)); vec3 V = uCam
   float rib = A.b + (n2.g - .5) * .30 + brk * .55, film = sst(.46 + .10 * near, .92 + .06 * near, rib) * (.55 + .45 * sst(-.10, .10, brk + (A.b - .62) * .5)) * (1. - pud), core = sst(.62, 1.0, A.b + (n2.g - .5) * .20);
   float halo = sst(.10, .52, A.b + (n2.r - .5) * .20);   // вокруг ленты песок просто мокрый и тёмный
   alb *= mix(vec3(1.), vec3(.64, .64, .70), max(max(wet, max(pud, rim)), max(sheet * .8, max(film * .8, halo * .60))));
-  float sh = shadowAt(vW, .0022) , nl = wrapL(N, .30) * mix(.42, 1., B.b), ao = B.a; vec3 E = uKeyC * nl * sh + ambient(N) * ao + lampLight(vW, N); E += uRoadC * M.r * (.55 + .45 * n2.r);
+  float sh = shadowAt(vW, .0022) , nl = wrapL(N, .30) * mix(.42, 1., B.b), ao = B.a; vec3 E = uKeyC * nl * sh + ambient(N) * ao + lampLight(vW, N); float rd = M.r * (.42 + .22 * n2.r + .85 * sst(.45, 1., sin(p.y * 1.25 - uT * 5.5))); E += uRoadC * rd;
   vec3 c = alb * E;
   float nv = max(dot(normalize(mix(N, vec3(0., 1., 0.), .55)), V), 0.), F = .03 + .97 * pow(1. - nv, 5.);
   // зеркало: в луже ровное, в плёнке дрожит. Отражение берётся ближе к горизонту, чем честное: сверху оно было бы тёмно-синим
@@ -148,13 +152,16 @@ void main() { vec2 p = vW.xz; vec4 B = texture(tLandB, landUV(p)); vec3 V = uCam
   vec3 R = normalize(vec3(R0.x, .010 + el * .030, R0.z)), Rs = normalize(vec3(R0.x, .012 + el * mix(.26, .36 + (s1 - .5) * .26, pud), R0.z));
   vec4 ob = textureLod(tRefl, gl_FragCoord.xy / uRes + vec2((s2 - .5) * .010, (n2.g - .5) * .012) * (1. - pud * .7), mix(2.2, .6, pud));
   vec3 rc = skyTex(R, 3.8); rc = mix(rc, dot(rc, vec3(.5, .35, .15)) * mix(vec3(.98, .52, .37), vec3(1.40, .68, .32), core), .92 * sst(34., 10., m)); rc = mix(rc, ob.rgb, ob.a);
-  vec3 rs = skyTex(Rs, mix(3., 1.6, pud)); rs = mix(rs * vec3(.86, .84, .88), ob.rgb, ob.a * .92);
+  vec3 rs = skyTex(Rs, mix(3., 1.6, pud)); rs = mix(mix(rs * vec3(.86, .84, .88), uAmbU * 1.45 + uBody * .7, mix(.20, .42, pud) + (s2 - .5) * .25) * .90, ob.rgb, ob.a * .92);   // к отражению подмешано общее небо: иначе на рассвете лужи лиловые
   float gl = (.45 + .9 * sst(.25, .75, st)) * film, gr = sst(.70, .84, n3.b + (st - .5) * .3) * max(film, sheet * .6) * near;   // gr — искры мокрых песчинок
   // плёнка неба
-  float ks = sheet * (.20 + .14 * sst(.30, .70, st)) + pud * mix(.60, .82, sst(.3, .7, s1)) + wet * .14 * (1. - pud); c = mix(c, rs, sat(ks + F * .5 * max(sheet, pud)) * mix(.80, 1., sh));
+  float ks = sheet * (.20 + .14 * sst(.30, .70, st)) + pud * mix(.30, .80, sst(.10, .95, A.g + (s1 - .5) * .9)) + wet * .14 * (1. - pud); c = mix(c, rs, sat(ks + F * .5 * max(sheet, pud)) * mix(.80, 1., sh));
   float k = film * (.30 + .24 * core) * (.76 + .34 * gl) * (1. - .30 * near) * (1. - sheet * .5) + F * .55 * max(film, .10) * (1. - max(sheet, pud)); c = mix(c, rc, sat(k) * mix(.72, 1., sh));
   // зарево в плёнке воды: золото вдоль азимута солнца
   float az = pow(sunAz(R), 10.); c += uKeyC * vec3(.80, .48, .36) * (az * .8 + .2) * (gl * (.07 + .17 * core) + gr * .10) * (.35 + .65 * sh) * (1. - ob.a) * (1. - pud) * step(0., up);
+  c += uRoadC * rd * .085;
+  // край следа волны: засохшее кружево пены
+  if (lip > .01) { vec4 fx = texture(tFoam, p * .62), fy = texture(tFoam, p * 1.7 + .3); float la = lip * sst(.30, .05, fx.r) + lip * .75 * sst(.16, .03, fy.g) + lip * .28; c = mix(c, vec3(.96, .95, .97) * E, sat(la) * .85 * step(0., up)); }
   c += vec3(1.6, .16, .08) * M.g * (.35 + .35 * sin(uT * 7.)) * step(-.5, up);
-  c = underwater(c, vec3(vW.x, vW.y, vW.z), 1.); o = vec4(mist(c, vW), 1.); }` });
+  c = zoned(c, vW.xz, step(-.35, up)); c = underwater(c, vec3(vW.x, vW.y, vW.z), 1.); o = vec4(mist(c, vW), 1.); }` });
 }

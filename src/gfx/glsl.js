@@ -21,9 +21,10 @@ vec2 voro(vec2 uv, ivec2 per, int s) { vec2 p = uv * vec2(per); ivec2 n = ivec2(
 
 export const COMMON = `
 precision highp float; precision highp sampler2D;
-uniform float uT, uWL, uTrend, uPass, uSoon; uniform vec3 uCam, uSunD, uKeyD, uKeyC, uAmbU, uAmbD, uAmbG, uMistA, uMistB, uSandC, uBody; uniform vec2 uRes; uniform vec4 uDom, uSDom, uLampP, uLampC;
+uniform float uT, uWL, uTrend, uPass, uSoon, uFarK; uniform vec3 uCam, uSunD, uKeyD, uKeyC, uAmbU, uAmbD, uAmbG, uMistA, uMistB, uSandC, uBody; uniform vec2 uRes; uniform vec4 uDom, uSDom, uLampP, uLampC;
 uniform sampler2D tSky, tN1, tN2, tFoam, tLandA, tLandB, tSurf, tShadow, tRefl, tMask; uniform mat4 uShM;
 #define sat(x) clamp(x, 0., 1.)
+#define FARK .42 // камера стоит далеко и сверху: дальность для мелочей, пены и дымки считается короче
 float sst(float a, float b, float x) { x = clamp((x - a) / (b - a), 0., 1.); return x * x * (3. - 2. * x); }
 vec2 landUV(vec2 p) { return (vec2(p.x, -p.y) - uDom.xy) * uDom.zw; }
 vec2 surfUV(vec2 p) { return (vec2(p.x, -p.y) - uSDom.xy) * uSDom.zw; }
@@ -36,7 +37,7 @@ float wrapL(vec3 n, float w) { return sat((dot(n, uKeyD) + w) / (1. + w)); }
 // свет фонаря маяка: тёплое пятно вокруг дома, в сумерках заметнее
 vec3 lampLight(vec3 w, vec3 n) { vec3 d = uLampP.xyz - w; float r2 = dot(d, d); return uLampC.rgb * uLampC.a * sat(dot(n, d) / sqrt(r2) * .6 + .4) / (1. + r2 * .34); }
 // дымка: ближние 30 м чистые, дальше густеет; у воды вдали лежит полосами
-vec3 mist(vec3 c, vec3 w) { vec3 d = w - uCam; float m = length(d); d /= m; float s = pow(sunAz(d), 90.);
+vec3 mist(vec3 c, vec3 w) { vec3 d = w - uCam; float m = length(d); d /= m; m *= FARK; float s = pow(sunAz(d), 90.);
   float f = 1. - exp(-max(m - 30., 0.) * .0068), n = texture(tN1, w.xz * vec2(.013, .040) + uT * vec2(.0014, .0004)).r;
   float low = exp(-max(w.y - uWL, 0.) / 1.3) * sst(34., 62., m) * sst(.40, .70, n) * .72; f = max(f, low);
   return mix(c, mix(uMistA, uMistB, s * .85), sat(f)); }
@@ -62,7 +63,7 @@ vec3 skyCol(vec3 d, float disc) { float e = degrees(asin(clamp(d.y, -1., 1.))), 
   vec3 c = mix(hor, mid, sst(.2, 2.6, e)); c = mix(c, uSky[4], sst(2.4, 9., e)); c = mix(c, uSky[5], sst(8., 30., e)); c = mix(c, uSky[6], sst(28., 80., e));
   float dd = length(vec2(az, (e - uSunEl) * 1.15)); c += uSky[1] * (exp(-dd * dd / 7.) * .26 + exp(-dd / 6.) * .24);
   // облака: у горизонта тонкие полосы, выше — комья; снизу их подсвечивает солнце
-  vec2 q = vec2(az * .0150, e * mix(.115, .030, sst(1.5, 18., e))) + vec2(uT * .00016, 0.); float n = cn(q), m = cn(q + vec2(clamp(-az * .2, -1., 1.) * .0035, -.017));
+  vec2 q = vec2(az * .0150, .90 * log(1. + e * .135)) + vec2(uT * .00016, 0.); float n = cn(q), m = cn(q + vec2(clamp(-az * .2, -1., 1.) * .0035, -.017));
   float th = mix(.475, .40, sst(.8, 4.5, e)) + .06 * sst(20., 60., e), k = sst(th, th + .085, n) * sst(.22, .75, e), lit = sat((n - m) * 7. + .28) * (.35 + .65 * sw) * exp(-e * .035);
   vec3 body = mix(uSky[7], uSky[7] * vec3(1.5, 1.08, .78), sn * .7); body = mix(body, uSky[5] * 1.15, sst(10., 40., e)); vec3 cl = mix(body, mix(uSky[3] * vec3(.95, .98, 1.15), uSky[1] * 1.22, sn), sat(lit)); c = mix(c, cl, k * mix(.86, .55, sst(14., 50., e)));
   // солнце: персиковый диск, к краю краснее, вокруг мягкий ореол

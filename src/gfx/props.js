@@ -6,15 +6,21 @@ import { rnd } from './land.js';
 const M4 = T.Matrix4, V3 = T.Vector3, lin = h => { const c = new T.Color(h); return [c.r, c.g, c.b]; };
 // вид поверхности: 0 матовая краска, 1 светится, 2 камень с мхом, 3 ржавчина, 4 дерево, 5 водоросль, 6 штукатурка, 7 дальняя кладка
 export const K = { paint: 0, glow: 1, rock: 2, rust: 3, wood: 4, weed: 5, plaster: 6, stone: 7 };
-const VERT = `in vec4 aCol; in float aKind; uniform float uWL, uPass, uT, uTrend; uniform vec4 uDom; uniform sampler2D tLandA; uniform vec3 uCam; uniform mat4 uShM; uniform vec4 uGhostAt; uniform float uGhost; out float vG; out vec3 vW, vN, vO; out vec4 vC; out float vK, vCl;
+const VERT = `in vec4 aCol; in float aKind; uniform float uWL, uPass, uT, uTrend; uniform vec4 uDom; uniform sampler2D tLandA; uniform vec3 uCam; uniform mat4 uShM; uniform vec4 uGhostAt; uniform float uGhost, uInside; out float vG; out vec3 vW, vN, vO; out vec4 vC; out float vK, vCl;
 #ifdef MAPPED
-out vec2 vUv;
+uniform vec2 uUvAdd; out vec2 vUv;
+#endif
+#ifdef SWING
+uniform vec2 uSwing;
 #endif
 #include <common>
 #include <skinning_pars_vertex>
 void main() { vec3 objectNormal = normal, transformed = position; vC = aCol; vK = aKind; vO = position; mat4 mm = modelMatrix;
+#ifdef SWING
+  { float a = uSwing.x, s = sin(a), c = cos(a); vec3 q = transformed - vec3(0., uSwing.y, 0.); transformed = vec3(c * q.x - s * q.y, s * q.x + c * q.y + uSwing.y, q.z); objectNormal = vec3(c * objectNormal.x - s * objectNormal.y, s * objectNormal.x + c * objectNormal.y, objectNormal.z); }
+#endif
 #ifdef MAPPED
-  vUv = uv;
+  vUv = uv + uUvAdd;
 #endif
 
 #ifdef USE_INSTANCING
@@ -24,7 +30,9 @@ void main() { vec3 objectNormal = normal, transformed = position; vC = aCol; vK 
 #include <skinnormal_vertex>
 #include <skinning_vertex>
   // крупное, что оказалось между камерой и героем, просвечивает
-  vG = uGhost > 0. ? mix(1., .30, smoothstep(uGhost + .2, uGhost + 1.5, mm[3].z - uGhostAt.y) * uGhostAt.z) : 1.;
+  vG = uGhost > 0. ? mix(1., uInside > 0. ? 0. : .30, smoothstep(uGhost + .2, uGhost + 1.5, mm[3].z - uGhostAt.y) * uGhostAt.z) : 1.;
+  // внутри парохода и кита просвечивает только то, что ближе к камере и выше ног
+  if (uInside > 0.) { vec4 wp = mm * vec4(transformed, 1.); vG = min(vG, mix(1., .26, smoothstep(.45, 1.3, wp.z - uGhostAt.y) * smoothstep(.10, .45, wp.y - uGhostAt.w) * smoothstep(uInside + 1., uInside + .2, abs(uGhostAt.x - mm[3].x)) * uGhostAt.z)); }
   float y0 = max(uWL, mm[3].y); vec4 w = mm * vec4(transformed, 1.);
 #ifdef WEED
   // водоросль: корень стоит, верх несёт течением; без воды ложится на песок
@@ -75,13 +83,14 @@ void main() { if (uPass > .5 && uPass < 1.5 && vCl < -.01) discard; if (uPass > 
   vec3 R = reflect(-V, N); c += skyTex(vec3(R.x, abs(R.y), R.z), 6.) * (.03 + .35 * fr) * wet * .9;
   if (k == 1) c = vC.rgb * vec3(1.35, .95, .70) * (1.0 + vC.a * 2.2);
 #ifdef LAMP
-  // фонарь: тёплый янтарь, к середине стекла ярче; цвет и силу даёт маяк (красный — опасность)
-  float nz = sat(dot(normalize(N.xz + 1e-4), normalize(V.xz))); c = (alb * .55 + .10) * uLampC.rgb * mix(.55, 1.5, nz * nz) + uLampC.rgb * pow(nz, 7.) * sst(.02, .4, alb.r) * (.5 + uLampC.a * .7);
+  // фонарь: тёплый янтарь, к середине стекла ярче, почти погасший — тёмный; цвет и силу даёт маяк (красный — опасность)
+  // второй маяк (далеко в море) живёт своим светом
+  bool far = vW.z < -30.; vec3 lc = far ? vec3(1.55, .74, .22) : uLampC.rgb; float la = far ? uFarK : uLampC.a, nz = sat(dot(normalize(N.xz + 1e-4), normalize(V.xz))); c = (alb * .55 + .10) * lc * mix(.55, 1.5, nz * nz) + lc * pow(nz, 7.) * sst(.02, .4, alb.r) * (.5 + la * .7); c *= mix(.14, 1., sat(la * 3.2));
 #elif defined(MAPPED)
   c += alb * alb * uGlow;
 #endif
   c = underwater(c, vW, .8); o = vec4(mist(c, vW), uPass > .5 ? 1. : vG); }`;
-export function propMaterial(U, defs = {}) { return new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: { uGhost: { value: 0 }, ...U }, alphaToCoverage: true, vertexShader: VERT, fragmentShader: FRAG, defines: defs, side: defs.WEED !== undefined ? T.DoubleSide : T.FrontSide }); }
+export function propMaterial(U, defs = {}) { return new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: { uGhost: { value: 0 }, uInside: { value: 0 }, uUvAdd: { value: new T.Vector2() }, ...U }, alphaToCoverage: true, vertexShader: VERT, fragmentShader: FRAG, defines: defs, side: defs.WEED !== undefined ? T.DoubleSide : T.FrontSide }); }
 
 // Сборка заглушки в одну сетку: форма + цвет + вид поверхности
 export class Kit { constructor() { this.p = []; this.n = []; this.c = []; this.k = []; this.i = []; }

@@ -1,15 +1,22 @@
 /* =====================================================================
    Экраны и надписи поверх картинки (DOM). Ничего не решает: показывает S и зовёт обратно main.js.
    ===================================================================== */
-import { CFG as RULES, price } from './core.js';
+import { CFG as RULES, price, stepsLeft, wayHome } from './core.js';
 
 /* ---------- слова: всё, что игрок может прочитать ---------- */
 export const TEXT = {
-  ru: { title: 'Отлив', day: 'День', lead: 'Веди', back: 'Домой', lens: 'Неси домой', sea: 'Море отступило', big: 'Большой отлив', give: 'Отдаться волне', end: 'Второй маяк горит', days: 'дней', next: 'Новый берег',
-    sound: 'Звук', lang: 'Русский', unlock: 'Открыть всё', lock: 'Вернуть мою игру', reset: 'Сбросить', sure: 'Точно сбросить?', shore: 'Берег', belts: ['Пляж', 'Лодки', 'Пароход', 'Деревня', 'Кости'], morning: 'Заново с утра', close: 'Закрыть', fail: 'Не загрузилось. Нажми, чтобы повторить.' },
-  en: { title: 'Ebbtide', day: 'Day', lead: 'Lead', back: 'Go home', lens: 'Bring it home', sea: 'The sea drew back', big: 'Great ebb', give: 'Let the wave take me', end: 'The second light is lit', days: 'days', next: 'New shore',
-    sound: 'Sound', lang: 'English', unlock: 'Unlock all', lock: 'Back to my game', reset: 'Reset', sure: 'Really reset?', shore: 'Shore', belts: ['Beach', 'Boats', 'Steamer', 'Village', 'Bones'], morning: 'Restart this morning', close: 'Close', fail: 'Could not load. Tap to retry.' },
+  ru: { title: 'Отлив', sub: 'Собирай, пока море не вернулось', day: 'День', tap: 'Тапни находку: герой дойдёт сам', step: 'Каждый шаг — море ближе', back: 'Пора домой: добыча станет монетами', buy: 'Купи рюкзак побольше', full: 'Рюкзак полон. Домой!',
+    late: 'Не успеешь вернуться', sea: 'Туда не пройти', lens: 'Линза! Неси её на маяк', bell: 'Пора домой!', cut: 'Отрезало!', swept: 'Смыло. Половина добычи уплыла к берегу', tower: 'Колокол держит море: +10 шагов', tower10: '+10 шагов', prize: 'Линза', goal: 'Второй маяк',
+    steps: 'шагов до прилива', home: 'Домой', cost: n => n + ' ' + many(n, 'шаг', 'шага', 'шагов'), homeIn: n => 'Домой: ' + n + ' ' + many(n, 'шаг', 'шага', 'шагов'), sea2: (a, b) => 'День длиннее: ' + a + ' → ' + b + ' ' + many(b, 'шаг', 'шага', 'шагов'),
+    aim: (a, b) => 'Линза маяка: день ' + a + ' → ' + b + ' ' + many(b, 'шаг', 'шага', 'шагов'), aimEnd: 'Дойди до второго маяка', bag: 'Рюкзак', boots: 'Сапоги', road: 'Мостки', bagIs: (a, b) => a + ' → ' + b + ' ' + many(b, 'место', 'места', 'мест'), bootsIs: 'ходить по мелкой воде', roadIs: n => 'идти вдвое дальше, ' + n + ' ' + many(n, 'клетка', 'клетки', 'клеток'), max: 'куплено всё',
+    end: 'Второй маяк горит', days: n => n + ' ' + many(n, 'день', 'дня', 'дней'), next: 'Новый берег', sound: 'Звук', lang: 'Русский', unlock: 'Открыть всё', lock: 'Вернуть мою игру', reset: 'Сбросить', sure: 'Точно сбросить?', shore: 'Берег', belts: ['Пляж', 'Лодки', 'Пароход', 'Деревня', 'Кости'], morning: 'Заново с утра', close: 'Закрыть' },
+  en: { title: 'Ebbtide', sub: 'Gather before the sea returns', day: 'Day', tap: 'Tap a find: the hero walks there', step: 'Every step brings the sea closer', back: 'Go home: finds turn into coins', buy: 'Buy a bigger bag', full: 'Bag is full. Go home!',
+    late: "You won't make it back", sea: "Can't get there", lens: 'A lens! Bring it to the lighthouse', bell: 'Time to go home!', cut: 'Cut off!', swept: 'Washed out. Half the finds drifted ashore', tower: 'The bell holds the sea: +10 steps', tower10: '+10 steps', prize: 'Lens', goal: 'Second lighthouse',
+    steps: 'steps till high tide', home: 'Home', cost: n => n + (n === 1 ? ' step' : ' steps'), homeIn: n => 'Home: ' + n + (n === 1 ? ' step' : ' steps'), sea2: (a, b) => 'Longer day: ' + a + ' → ' + b + ' steps',
+    aim: (a, b) => 'Lighthouse lens: day ' + a + ' → ' + b + ' steps', aimEnd: 'Reach the second lighthouse', bag: 'Bag', boots: 'Boots', road: 'Boardwalk', bagIs: (a, b) => a + ' → ' + b + ' slots', bootsIs: 'wade in shallow water', roadIs: n => 'go twice as far, ' + n + ' cells', max: 'all bought',
+    end: 'The second light is lit', days: n => n + (n === 1 ? ' day' : ' days'), next: 'New shore', sound: 'Sound', lang: 'English', unlock: 'Unlock all', lock: 'Back to my game', reset: 'Reset', sure: 'Really reset?', shore: 'Shore', belts: ['Beach', 'Boats', 'Steamer', 'Village', 'Bones'], morning: 'Restart this morning', close: 'Close' },
 };
+function many(n, a, b, c) { return n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c; }
 
 /* ---------- рисунки: одни и те же в рюкзаке, на ценниках и в простом виде ---------- */
 const svg = s => `<svg viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round">${s}</svg>`;
@@ -28,6 +35,8 @@ export const ICON = {
   road: svg('<path d="M19 6h10l10 36H9Z" fill="#8a5a38"/><path d="M18.500 10h11M17 17h14M15 24h18M13 31h22M11 38h26" stroke="#d2a06c" stroke-width="4.600"/>'),
   bell: svg('<path d="M24 5c-10 0-12 9-12 17 0 6-2 9-5 12h34c-3-3-5-6-5-12 0-8-2-17-12-17Z" fill="#f0b64a"/><path d="M17 15c1-4 3-6 6-6" stroke="#fff0c4" stroke-width="3"/><path d="M7 34h34" stroke="#c98a26" stroke-width="4"/><circle cx="24" cy="40" r="4.500" fill="#c98a26"/>'),
   wave: svg('<path d="M4 34C8 14 22 6 33 11c6 3 7 9 4 12-3-4-9-4-11 0-3 6 4 12 18 12v7H4Z" fill="#54b4b6"/><path d="M4 34C8 14 22 6 33 11c6 3 7 9 4 12" stroke="#fff6e6" stroke-width="4"/>'),
+  feet: svg('<path d="M15 7c5 0 7 5 6 11-1 4-3 6-6 6s-6-2-6-7c0-6 2-10 6-10Z" fill="currentColor"/><path d="M12 28c3 1 6 1 8-1 1 4-1 7-4 7s-4-3-4-6Z" fill="currentColor"/><path d="M33 15c-5 0-7 5-6 11 1 4 3 6 6 6s6-2 6-7c0-6-2-10-6-10Z" fill="currentColor"/><path d="M36 36c-3 1-6 1-8-1-1 4 1 7 4 7s4-3 4-6Z" fill="currentColor"/>'),
+  house: svg('<path d="M6 25 24 8l18 17" stroke="currentColor" stroke-width="6"/><path d="M12 23v18h24V23L24 12Z" fill="currentColor"/>'),
   gear: svg('<path d="M9 14h30M9 24h30M9 34h30" stroke="currentColor" stroke-width="4"/><circle cx="17" cy="14" r="4.500" fill="currentColor"/><circle cx="31" cy="24" r="4.500" fill="currentColor"/><circle cx="20" cy="34" r="4.500" fill="currentColor"/>'),
 };
 
@@ -43,39 +52,28 @@ const $ = s => document.querySelector(s), clamp = (v, a, b) => Math.max(a, Math.
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* on: { buy(what), ring(), give(), sound(), lang(), unlock(), belt(k), shore(n), reset(), morning(), next(), open(), closed() } */
+/* on: { buy(what), home(), sound(), lang(), unlock(), belt(k), shore(n), reset(), morning(), next(), open(), closed() } */
 export function createUI(on) {
-  const root = $('#ui'), hud = $('#hud'), dayB = $('#day'), slots = $('#slots'), purse = $('#purse'), title = $('#title'), sheet = $('#sheet'), coach = $('#coach'), give = $('#give'), ring = $('#ring'), end = $('#end'), tagsEl = $('#tags'), gear = $('#gear');
-  let T = TEXT.ru, lang = 'ru', S = null, shown = 0, tagsOn = false, only = null, L = null, handEl, wordEl, trail, say = null, sure = false;
+  const root = $('#ui'), hud = $('#hud'), clockEl = $('#clock'), leftEl = $('#left'), track = $('#track'), dayB = $('#day'), slots = $('#slots'), purse = $('#purse'), title = $('#title'), sheet = $('#sheet'), coach = $('#coach'), end = $('#end'), gear = $('#gear'), dock = $('#dock'), homeB = $('#home'), hintEl = $('#hint');
+  let T = TEXT.ru, lang = 'ru', S = null, shown = 0, dockOn = false, L = null, say = null, sure = false, tip = null, now = 0;
   const press = (e, f) => e.addEventListener('click', ev => { ev.stopPropagation(); f(ev); });
-  $('#gear').innerHTML = ICON.gear; ring.innerHTML = ICON.bell; purse.innerHTML = ICON.coin + '<b>0</b>';
-  press(gear, () => openSheet()); press(dayB, () => openSheet()); press(ring, () => on.ring()); press(give, () => on.give());
+  gear.innerHTML = ICON.gear; purse.innerHTML = ICON.coin + '<b>0</b>'; $('#clock .feet').innerHTML = ICON.feet; $('#track u').innerHTML = $('#home i').innerHTML = ICON.house;
+  press(gear, () => openSheet()); press(dayB, () => openSheet()); press(homeB, () => on.home());
 
-  /* ценники на предметах */
-  const tags = {}; for (const w of ['bag', 'boots', 'road']) { const b = tags[w] = el('button', 'tag', `<span class="what">${ICON[w]}</span><span class="gain"></span><span class="cost">${ICON.coin}<b></b></span><i class="fill"></i>`); b.dataset.what = w; tagsEl.append(b); press(b, () => { if (on.buy(w)) { b.classList.remove('yes'); void b.offsetWidth; b.classList.add('yes'); } else { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); } }); }
-  const lamp = el('div', 'lamp', ICON.lens.repeat(4)); tagsEl.append(lamp);
+  /* покупки: три карточки словами — что это, что даст, сколько стоит */
+  const cards = {}, row = $('#cards'); for (const w of ['bag', 'boots', 'road']) { const b = cards[w] = el('button', 'buy', `<span class="what">${ICON[w]}</span><b class="name"></b><span class="gain"></span><span class="cost">${ICON.coin}<b></b></span>`); b.dataset.what = w; row.append(b); press(b, () => { const ok = on.buy(w); b.classList.remove('yes', 'no'); void b.offsetWidth; b.classList.add(ok ? 'yes' : 'no'); }); }
+  function gain(w) { const l = S.up[w]; return w === 'bag' ? T.bagIs(RULES.bag[l], RULES.bag[l + 1]) : w === 'boots' ? T.bootsIs : T.roadIs(RULES.roadLen[l + 1]); }
+  function refreshDock() { dock.hidden = !dockOn || !!S.run; if (dock.hidden) return; const lamp = S.up.lamp, last = lamp >= RULES.day.length - 1; $('#aim').innerHTML = ICON.lens + '<span></span>'; $('#aim span').textContent = last ? T.aimEnd : T.aim(RULES.day[lamp], RULES.day[lamp + 1]);
+    row.hidden = S.day === 1 && !S.money || Object.keys(cards).every(w => price(S, w) === null); for (const [w, b] of Object.entries(cards)) { const c = price(S, w); b.querySelector('.name').textContent = T[w]; b.querySelector('.gain').textContent = c === null ? T.max : gain(w); b.querySelector('.cost').hidden = c === null; b.querySelector('.cost b').textContent = c; b.classList.toggle('can', c !== null && S.money >= c); b.classList.toggle('done', c === null); } }
 
-  /* рука */
-  coach.innerHTML = `<svg class="trail"><path/></svg><div class="touch"></div><div class="hand">${HAND.svg}</div><b class="word"></b>`;
-  handEl = coach.querySelector('.hand'); wordEl = coach.querySelector('.word'); trail = coach.querySelector('path'); const touch = coach.querySelector('.touch');
-  Object.assign(handEl.style, { width: HAND.w + 'px', height: HAND.h + 'px', left: -HAND.tip[0] + 'px', top: -HAND.tip[1] + 'px', transformOrigin: `${HAND.tip[0]}px ${HAND.tip[1]}px` });
+  /* шкала дня: сколько шагов до прилива; тёплая часть — столько нужно, чтобы дойти домой */
+  let leftWas = -1; function steps(s) { S = s; const n = RULES.day[S.up.lamp], left = Math.ceil(stepsLeft(S) - 1e-6), way = S.run ? wayHome(S) : null, need = way ? (way.ok ? Math.ceil(way.cost) : left) : 0, spare = way && S.run.y ? way.margin : 99;
+    if (left !== leftWas) { leftEl.textContent = left; leftWas = left; } const cap = Math.max(n, left); track.style.setProperty('--left', left / cap); track.style.setProperty('--need', Math.min(left, need) / cap); clockEl.classList.toggle('hot', !!S.run && spare <= 5); homeB.classList.toggle('hot', !!S.run && spare <= 5); clockEl.classList.toggle('idle', !S.run);
+    homeB.hidden = !S.run || S.run.y < 1 || S.run.cut; if (!homeB.hidden) homeB.querySelector('b').textContent = T.home + ' · ' + T.cost(need); }
 
-  // что даст покупка — рисунком, без слов
-  function gain(w) {
-    const l = S.up[w]; if (w === 'bag') return `${RULES.bag[l]}<u></u>${RULES.bag[l + 1]}`;
-    if (w === 'boots') { const y = k => 43 - k * 9, wave = (k, c, t) => `<path d="M2 ${y(k)}q5.500-5 11 0t11 0 11 0 11 0" stroke="${c}" stroke-width="${t}" fill="none" stroke-linecap="round"/>`; return ICON.boots.replace('</svg>', (l ? wave(l, 'var(--dim)', 3) : '') + wave(l + 1, 'var(--sea)', 5) + '</svg>'); }
-    const p = n => 6 + RULES.roadLen[n] / S.world.L * 76; return `<svg viewBox="0 0 88 24" class="wide"><path d="M6 14H82" stroke="var(--dim)" stroke-width="4" stroke-dasharray="1 7" stroke-linecap="round"/><path d="M6 14H${p(l + 1)}" stroke="var(--amber)" stroke-width="7" stroke-linecap="round"/><path d="M6 14H${p(l) + .1}" stroke="var(--wood)" stroke-width="7" stroke-linecap="round"/><circle cx="82" cy="14" r="5" fill="var(--coral)"/></svg>`;
-  }
-  function refreshTags() { for (const [w, b] of Object.entries(tags)) { const c = price(S, w), off = !tagsOn || c === null || (only && only !== w); b.hidden = off; if (off) continue; b.querySelector('.gain').innerHTML = gain(w); b.querySelector('.cost b').textContent = c; b.classList.toggle('can', S.money >= c); b.querySelector('.fill').style.transform = `scaleX(${clamp(S.money / c, 0, 1)})`; } lamp.hidden = !tagsOn; [...lamp.children].forEach((e, i) => e.classList.toggle('on', i < S.up.lamp)); }
-  function place(spot, W, H) { // каждый кадр: ценник над предметом, не вылезая за край и не наезжая на соседа
-    if (tagsOn) { const list = Object.entries(tags).filter(([, b]) => !b.hidden).map(([w, b]) => ({ b, p: spot(w), w: b.offsetWidth, h: b.offsetHeight })).filter(o => o.p).sort((a, b) => a.p.px - b.p.px); const low = Math.max(0, ...list.map(o => o.p.py)); let left = 8;
-      list.forEach((o, i) => { const rest = list.slice(i).reduce((a, q) => a + q.w + 6, 0); o.x = clamp(o.p.px - o.w / 2, left, W - 2 - rest); left = o.x + o.w + 6; o.b.style.transform = `translate(${Math.round(o.x)}px,${Math.round(clamp(low + 26, 90, H - o.h - 14))}px)`; });
-      const l = spot('lamp'); if (l) lamp.style.transform = `translate(${Math.round(clamp(l.px - lamp.offsetWidth / 2, 8, W - lamp.offsetWidth - 8))}px,${Math.round(clamp(l.py - 74, 60, Math.min(H, list.length ? low + 26 : H) - 40))}px)`; }
-  }
-
-  function bagHud() { const r = S.run, n = RULES.bag[S.up.bag]; hud.classList.toggle('run', !!r); slots.hidden = !r; purse.hidden = !!r; if (!r) return;
-    const want = r.bag.map(o => o.type).join() + '|' + n + '|' + (r.lens || ''); if (slots.dataset.k === want) return; slots.dataset.k = want; slots.classList.toggle('many', n > 8); slots.innerHTML = (r.lens ? `<i class="lens">${ICON.lens}</i>` : '') + '<div>' + Array.from({ length: n }, (_, i) => `<i class="${r.bag[i] ? 'got' : ''}">${r.bag[i] ? ICON[r.bag[i].type] : ''}</i>`).join('') + '</div>'; }
-  function sync(s) { S = s; dayB.textContent = `${T.day} ${S.day}`; bagHud(); if (!counting) money(S.money); refreshTags(); give.hidden = !S.run?.cut; }
+  function bagHud() { const r = S.run, n = RULES.bag[S.up.bag]; slots.hidden = !r; purse.hidden = !!r; if (!r) return;
+    const want = r.bag.map(o => o.type).join() + '|' + n + '|' + (r.lens || ''); if (slots.dataset.k === want) return; slots.dataset.k = want; slots.classList.toggle('many', n > 7); slots.innerHTML = (r.lens ? `<i class="lens">${ICON.lens}</i>` : '') + '<div>' + Array.from({ length: n }, (_, i) => `<i class="${r.bag[i] ? 'got' : ''}">${r.bag[i] ? ICON[r.bag[i].type] : ''}</i>`).join('') + '</div>'; }
+  function sync(s) { S = s; dayB.textContent = `${T.day} ${S.day}`; steps(S); bagHud(); if (!counting) money(S.money); refreshDock(); gear.hidden = !!S.run; }
   function money(v) { shown = v; purse.lastChild.textContent = Math.round(v); }
 
   /* добыча на крыльце: вещи по одной улетают в кошелёк */
@@ -85,20 +83,17 @@ export function createUI(on) {
       setTimeout(() => { e.style.transition = `transform ${ms * 1.6}ms cubic-bezier(.5,-.2,.7,1), opacity ${ms * 1.6}ms`; if (kept) e.style.transform = `translate(${q.left - box.left}px,${q.top - box.top}px) scale(.5)`; else { e.style.transform = `translate(${x}px,${y - 150}px) scale(.8)`; e.style.opacity = '.0'; } }, ms * (2 + i)); setTimeout(() => { e.remove(); if (kept) { have += o.value; money(have); purse.classList.remove('hit'); void purse.offsetWidth; purse.classList.add('hit'); on.coin?.(i); } }, ms * (3.6 + i)); });
     setTimeout(() => { counting--; money(S.money); }, ms * (4 + all.length)); return ms * (4 + all.length); }
 
-  /* рука: { id, kind: 'lead' | 'tap', path: () => [{px,py}…], word } */
-  function teach(l, now) { if (l && L?.id === l.id) { L.path = l.path; return; } L = l ? { ...l, at: now } : null; if (!l) coach.hidden = true; }
-  function hush(now, wait = 1300) { if (L) L.at = now + wait; coach.hidden = true; }
-  function hand(now, W, H) {
-    if (say && now > say.until) { say = null; $('#say').hidden = true; } if (!L || now < L.at) { coach.hidden = true; return; }
-    const pts = L.path(); if (!pts || pts.length < (L.kind === 'tap' ? 1 : 2)) { coach.hidden = true; return; }
-    const tap = L.kind === 'tap', loop = tap ? 1500 : 2300, q = ((now - L.at) % loop) / loop, w = L.word ? T[L.word] : ''; coach.hidden = false; if (wordEl.textContent !== w) wordEl.textContent = w; wordEl.hidden = !w;
-    let x, y, lift, a = 1; const E = t => t * t * (3 - 2 * t), at = t => { const n = (pts.length - 1) * t, i = Math.min(pts.length - 2, n | 0), f = n - i; return pts.length < 2 ? pts[0] : { px: pts[i].px + (pts[i + 1].px - pts[i].px) * f, py: pts[i].py + (pts[i + 1].py - pts[i].py) * f }; };
-    if (tap) { const p = pts[0]; x = p.px; y = p.py; lift = q < .35 ? 1 - E(q / .35) : q < .55 ? 0 : E(clamp((q - .55) / .3, 0, 1)); trail.style.opacity = 0; }
-    else { const p = at(E(clamp((q - .18) / .55, 0, 1))); x = p.px; y = p.py; lift = q < .16 ? 1 - E(q / .16) : q < .78 ? 0 : E(clamp((q - .78) / .15, 0, 1)); a = q < .08 ? .55 + q / .08 * .45 : q > .9 ? 1 - (q - .9) * 6 : 1; trail.style.opacity = a; trail.setAttribute('d', pts.map((p, i) => (i ? 'L' : 'M') + p.px.toFixed(1) + ' ' + p.py.toFixed(1)).join('')); }
-    if (reduced) lift = 0; handEl.style.transform = `translate(${x + lift * 14}px,${y + lift * 20}px) rotate(${-6 + lift * 8}deg) scale(${1 + lift * .08})`; handEl.style.opacity = a; const down = lift < .1; touch.style.transform = `translate(${x}px,${y}px) scale(${down ? 1 : .4})`; touch.style.opacity = down ? .9 : 0;
-    if (w) { const n = pts[pts.length - 1], ww = wordEl.offsetWidth; wordEl.style.transform = `translate(${clamp(n.px - ww / 2, 10, W - ww - 10)}px,${clamp(n.py - (n.py > pts[0].py ? -58 : 84), 70, H - 60)}px)`; }
-  }
-  function caption(key, now, ms) { const s = $('#say'); s.textContent = T[key]; s.hidden = false; s.classList.remove('in'); void s.offsetWidth; s.classList.add('in'); say = { until: now + ms }; }
+  /* рука тычет в точку: { id, at: () => {px, py} } */
+  coach.innerHTML = `<div class="touch"></div><div class="hand">${HAND.svg}</div>`; const handEl = coach.querySelector('.hand'), touch = coach.querySelector('.touch');
+  Object.assign(handEl.style, { width: HAND.w + 'px', height: HAND.h + 'px', left: -HAND.tip[0] + 'px', top: -HAND.tip[1] + 'px', transformOrigin: `${HAND.tip[0]}px ${HAND.tip[1]}px` });
+  function teach(l, at) { L = l ? { ...l, from: at } : null; if (!l) coach.hidden = true; }
+  function hand() { const p = L && now >= L.from ? L.at() : null; coach.hidden = !p; if (!p) return; const q = (now - L.from) % 1400 / 1400, E = t => t * t * (3 - 2 * t), lift = reduced ? 0 : q < .35 ? 1 - E(q / .35) : q < .55 ? 0 : E(clamp((q - .55) / .3, 0, 1)), down = lift < .12, low = p.py > root.clientHeight - 200, sx = low ? 1.3 : 1; if (low) p.px += (p.w || 0) * .36;
+    handEl.style.transform = `translate(${p.px + lift * 14 * sx}px,${p.py + (low ? 0 : lift * 20)}px) rotate(${(low ? -52 : -6) + lift * 8}deg) scale(${1 + lift * .08})`; touch.style.transform = `translate(${p.px}px,${p.py}px) scale(${down ? 1 : .4})`; touch.style.opacity = down ? .95 : 0; }
+
+  /* одна строка: что происходит и что делать. sticky — убрать только подсказку руки */
+  function hint(key, at = 0, ms = 0, sticky = false) { if (!key) { if (sticky && tip && !tip.hand) return; tip = null; hintEl.hidden = true; return; } if (tip && tip.key === key) { tip.until = at + ms; return; } tip = { key, until: at + ms, hand: ms > 1e8 }; hintEl.textContent = T[key]; hintEl.className = key === 'late' || key === 'bell' || key === 'sea' ? 'hot' : ''; hintEl.hidden = false; void hintEl.offsetWidth; hintEl.classList.add('in'); }
+  function caption(key, at, ms, v) { const s = $('#say'); s.textContent = v ? T.sea2(v.a, v.b) : T[key]; s.hidden = false; s.classList.remove('in'); void s.offsetWidth; s.classList.add('in'); say = { until: at + ms }; }
+  let lift0 = -1; function frame(t) { now = t; if (say && t > say.until) { say = null; $('#say').hidden = true; } if (tip && t > tip.until) hint(null); if (tip) { const h = dock.hidden ? 0 : dock.offsetHeight; if (h !== lift0) { lift0 = h; hintEl.style.bottom = h ? h + 12 + 'px' : ''; } } hand(); }
 
   /* листок настроек и чит */
   let state = {};
@@ -112,13 +107,10 @@ export function createUI(on) {
   function act(d) { if (d === 'close') return closeSheet(); if (d === 'reset' && !sure) { sure = true; return drawSheet(); } sure = false;
     if (d.startsWith('belt')) { on.belt(+d.slice(4)); return closeSheet(); } if (d.startsWith('shore')) { on.shore(+d.slice(5)); return closeSheet(); } on[d](); if (d === 'reset' || d === 'morning') return closeSheet(); drawSheet(); }
 
-  function setLang(l) { lang = l; T = TEXT[l]; document.documentElement.lang = l; title.textContent = T.title; document.title = T.title; give.innerHTML = ICON.wave + `<span>${T.give}</span>`; if (S) sync(S); if (!end.hidden) finale(end.dataset.d); }
-  function finale(d) { end.dataset.d = d; end.innerHTML = `<h1>${T.end}</h1><p>${d} ${lang === 'ru' ? plural(d) : T.days}</p><button class="go">${T.next}</button>`; end.hidden = false; hud.hidden = true; press(end.querySelector('button'), () => { hud.hidden = end.hidden = true; hud.hidden = false; on.next(); }); }
-  const plural = n => (n % 10 === 1 && n % 100 !== 11 ? 'день' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'дня' : 'дней');
-  return {
-    sync, place, porch, teach, hush, hand, caption, finale, setLang, openSheet, closeSheet, lesson: () => (coach.hidden ? null : L?.id), busy: () => !sheet.hidden || !end.hidden,
-    title(v) { title.classList.toggle('off', !v); }, tags(v, just = null) { tagsOn = v; only = just; gear.hidden = !!S?.run; if (S) refreshTags(); }, tagAt(w) { const b = tags[w]; if (b.hidden) return null; const r = b.getBoundingClientRect(), o = root.getBoundingClientRect(); return { px: r.left - o.left + r.width * .5, py: r.top - o.top + r.height * .72 }; },
-    ring(p, W) { ring.hidden = !p; if (p) ring.style.transform = `translate(${Math.round(clamp(p.px - 34, 8, W - 76))}px,${Math.round(Math.max(80, p.py - 100))}px)`; }, ringAt() { const r = ring.getBoundingClientRect(), o = root.getBoundingClientRect(); return { px: r.left - o.left + 34, py: r.top - o.top + 40 }; },
-    full() { slots.classList.remove('full'); void slots.offsetWidth; slots.classList.add('full'); }, got() { const i = slots.querySelectorAll('.got'); const e = i[i.length - 1]; if (e) e.classList.add('new'); }, hideEnd() { end.hidden = true; hud.hidden = false; },
-  };
+  function setLang(l) { lang = l; T = TEXT[l]; document.documentElement.lang = l; title.innerHTML = '<b></b><span></span>'; title.firstChild.textContent = T.title; title.lastChild.textContent = T.sub; document.title = T.title; $('#clock .unit').textContent = T.steps; if (S) sync(S); if (!end.hidden) finale(end.dataset.d); }
+  function finale(d) { end.dataset.d = d; end.innerHTML = `<h1>${T.end}</h1><p>${T.days(+d)}</p><button class="go">${T.next}</button>`; end.hidden = false; hud.hidden = true; press(end.querySelector('button'), () => { end.hidden = true; hud.hidden = false; on.next(); }); }
+  const mid = e => { const r = e.getBoundingClientRect(), o = root.getBoundingClientRect(); return e.offsetParent ? { px: r.left - o.left + r.width / 2, py: r.top - o.top + r.height / 2, w: r.width } : null; };
+  return { sync, steps, porch, teach, caption, hint, frame, finale, setLang, openSheet, closeSheet, word: (k, n) => (typeof T[k] === 'function' ? T[k](n) : T[k]), lesson: () => (coach.hidden ? null : L?.id), hinted: () => (hintEl.hidden ? null : tip?.key), busy: () => !sheet.hidden || !end.hidden,
+    title(v) { title.classList.toggle('off', !v); }, dock(v) { dockOn = v; if (S) refreshDock(); }, cardAt: w => mid(cards[w]), homeAt: () => mid(homeB), pulse() { clockEl.classList.remove('beat'); void clockEl.offsetWidth; clockEl.classList.add('beat'); },
+    full() { slots.classList.remove('full'); void slots.offsetWidth; slots.classList.add('full'); }, got() { const i = slots.querySelectorAll('.got'), e = i[i.length - 1]; if (e) e.classList.add('new'); }, bare() { hud.hidden = true; }, hideEnd() { end.hidden = true; hud.hidden = false; } };
 }

@@ -21,7 +21,7 @@ export function waterMaterial(U) {
     vertexShader: 'uniform float uGridZ, uWL; out vec3 vW; void main() { vec3 q = vec3(position.x, uWL + .010, position.z + uGridZ); vW = q; gl_Position = projectionMatrix * viewMatrix * vec4(mix(q, cameraPosition, .014), 1.); }',
     fragmentShader: COMMON + FOAM + `in vec3 vW; out vec4 o; uniform float uSurfK; uniform vec3 uSky1;
 vec2 surf(vec2 su) { vec4 t = texture(tSurf, su); return mix(t.rg, t.ba, uSurfK); }
-void main() { vec2 p = vW.xz; float bed = texture(tLandA, landUV(p)).r + uTrend * p.y, d = (uWL - bed) * ${DK}; if (d < -.085) discard; vec2 su = surfUV(p); vec2 sf = mix(surf(su), vec2(9., 1.), max(sst(.955, .985, su.y), sst(.46, .49, abs(su.x - .5)))); vec3 V = uCam - vW; float m = length(V); V /= m;
+void main() { vec2 p = vW.xz; float bed = texture(tLandA, landUV(p)).r + uTrend * p.y, d = (uWL - bed) * ${DK}; if (d < -.085) discard; vec2 su = surfUV(p); vec2 sf = mix(surf(su), vec2(9., 1.), max(sst(.955, .985, su.y), sst(.46, .49, abs(su.x - .5)))); vec3 V = uCam - vW; float m = length(V); V /= m; m *= FARK;
   float ex = sf.g; vec4 fo = vec4(0., 0., -1., 0.); if (ex > .3 && sf.r > -1.2 && sf.r < 5.) fo = foamAt(p, sf.r, ex, m);
   float run = d > 0. ? 1. : sst(-.005, .015, fo.z) * sst(-.050, -.015, d) * sst(.4, .6, ex); if (run <= 0. && fo.w <= 0.) discard;
   // рябь: в луже почти стекло, в открытом море крупнее
