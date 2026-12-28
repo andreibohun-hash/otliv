@@ -1,10 +1,10 @@
 /* =====================================================================
-   Отлив — ядро: правила, берег, рост. Без графики, DOM и времени.
-   Один и тот же файл исполняют игра, симулятор и тесты.
+   Отлив — берег: рельеф, приметы, находки. Берег 1 нарисован руками, остальные растут из сида.
+   Без графики, DOM и времени; игровые правила — в sea.js.
 
-   Координаты: x 0…10, y 0…L−1; y = 0 — берег у маяка, y растёт в море. Клетка i = y * W + x.
-   Высота и вода — в ступенях, в одних и тех же числах: клетка сухая, если water <= ground.
-   Время похода t — потраченные шаги. Вода зависит только от t, поэтому «когда закроется» считается точно.
+   Координаты: x 0…10, y 0…L−1; y = 0 — берег у маяка, y растёт в море. Клетка i = y * W + x. Высота — в ступенях.
+   Генератор проверяет сам себя «пробным отливом»: вода поднимается по ступени за шаг, и до каждой линзы и находки
+   обязана быть дорога туда и обратно. Поэтому в CFG есть цены шагов — это мерка для берега, а не правила игры.
    ===================================================================== */
 export const CFG = {
   W: 11,                              // ширина берега, клеток
@@ -19,22 +19,12 @@ export const CFG = {
   dry: 1, wade: 2, plank: 0.5,        // цена шага: посуху, по воде, по мосткам
   diag: 1,                            // наискось — такой же шаг
   boots: [0, 1.5, 3, 4.5],            // глубина, в которую можно войти, по уровню сапог
-  bootCost: [0, 20, 46, 72],
-  bag: [5, 7, 9, 12, 16],             // мест в рюкзаке
-  bagCost: [0, 12, 28, 50, 75],
   roadLen: [0, 8, 18, 28, 38],       // до какого ряда построены мостки
-  roadCost: [0, 15, 34, 62, 88],
   roadUp: 2,                          // мостки выше дна на столько ступеней
-  warn: 5, warnMin: 2,                // колокол: запас мал (warn) уже второй шаг и продолжает таять; на самом краю (warnMin) — сразу. Идёшь домой — молчит
   freeze: 10,                         // колокольня держит воду столько шагов
-  keep: 0.5,                          // доля добычи, которая остаётся, если отрезало
-  drift: 0.7,                         // куда прибивает смытое: доля прежнего пути от берега
   // Каждое утро море добавляет находок, пока в досягаемости не наберётся freshTo, но не больше freshMax за раз и не гуще crowd.
-  freshTo: [10, 27, 33, 39, 46], freshMax: 11,
-  freshRich: 1,                       // из них столько — богатых, как в карманах: пустой берег не должен оставлять без покупок
   gap: 3, gapPocket: 2,               // расстояние между соседними находками: две пустые клетки между ними, в кармане одна
   early: 3,                           // столько находок за первым порогом видно сухими уже в первый день, остальные под водой
-  crowd: 0.09,                        // находок не больше этой доли сухих клеток
   slope: 2,                           // перепад между соседними клетками вне проток
   lensPad: 5,                         // запас шагов, меньше которого генератор линзу и цель не ставит
   lensAim: [6, 10, 6, 11],            // а к такому запасу стремится: дальние линзы щедрее, там у новичка кончаются силы
@@ -62,7 +52,6 @@ export function mulberry32(a) {
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-/* ---------- куча по ключу: основа всех поисков пути ---------- */
 class Heap {
   constructor() { this.k = []; this.v = []; }
   get size() { return this.k.length; }
@@ -73,9 +62,6 @@ class Heap {
     return [key, val]; }
 }
 
-/* =====================================================================
-   ПРИЛИВ: когда какая клетка закроется. Всё — во времени похода t.
-   ===================================================================== */
 const roadMemo = new WeakMap();
 export function roadCells(S) {        // клетки мостков по порядку от дома
   const { path, W } = S.world, len = CFG.roadLen[S.up.road], out = [];
@@ -83,14 +69,8 @@ export function roadCells(S) {        // клетки мостков по пор
   return out;
 }
 function roadSet(S) { let m = roadMemo.get(S.world); if (!m) roadMemo.set(S.world, m = {}); return m[S.up.road] ||= new Set(roadCells(S)); }
-export function ground(S, x, y) { const i = y * S.world.W + x; return S.world.h[i] + (roadSet(S).has(i) ? CFG.roadUp : 0); } // верх дна или настила
 export const lowOf = S => -CFG.tide[S.up.lamp] ; // утренняя вода
 
-function waterAt(run, t) { // вода после t потраченных шагов с учётом остановки колокольней
-  const held = run.rang < 0 ? 0 : clamp(t - run.rang, 0, CFG.freeze); return run.low + CFG.rise * (t - held); }
-export function spend(run, n) { run.t += n; run.water = waterAt(run, run.t); run.bell = run.rang < 0 ? 0 : clamp(run.rang + CFG.freeze - run.t, 0, CFG.freeze); }
-
-// Для каждой клетки: dry — до какого t она сухая, shut — до какого t в неё можно войти, fast — мостки.
 const tides = new WeakMap();
 function tideMap(S) {
   const run = S.run, low = run ? run.low : lowOf(S), rang = run ? run.rang : -1, key = [low, rang, S.up.boots, S.up.road].join();
@@ -134,149 +114,14 @@ function trace(prev, to) { const out = []; for (let i = to; i >= 0; i = prev[i])
 
 const here = S => S.run || { x: CFG.start, y: 0, t: 0 };
 // Можно ли дойти до клетки и вернуться. cost — шагов туда, margin — запас на возврат после прихода.
-export function reach(S, x, y) { const r = here(S), i = y * S.world.W + x, a = earliest(S, r.x, r.y, r.t).T[i], d = latest(S).D[i], ok = a <= d + EPS;
-  return { ok, cost: a - r.t, margin: ok ? Math.min(NEVER, Math.floor(d - a + EPS)) : 0 }; }
-export function route(S, x, y) { const r = here(S), e = earliest(S, r.x, r.y, r.t), i = y * S.world.W + x; return e.T[i] === Infinity ? [] : trace(e.prev, i).slice(1); } // клетки до цели, без своей
-// Зона «дойду и успею вернуться»: для каждой клетки cost — шагов туда, spare — запас на обратную дорогу (меньше нуля — не успеть).
 export function zone(S) { const r = here(S), n = S.world.W * S.world.L, T = earliest(S, r.x, r.y, r.t).T, D = latest(S).D, cost = new Float64Array(n), spare = new Float64Array(n);
   for (let i = 0; i < n; i++) { cost[i] = T[i] - r.t; spare[i] = T[i] === Infinity ? -Infinity : D[i] === Infinity ? NEVER : D[i] - T[i] + EPS; }
   if (S.up.lamp === CFG.day.length - 1) { const g = S.world.goal.y * S.world.W + S.world.goal.x; if (T[g] < Infinity) spare[g] = Math.max(0, spare[g]); } // ко второму маяку идут в один конец
   return { cost, spare }; }
 // Сколько шагов осталось до того, как море дойдёт до дома: одно число на весь день, каждый шаг его тратит.
-export function stepsLeft(S) { const r = S.run, n = CFG.day[S.up.lamp]; return r ? Math.max(0, n - r.t + (r.rang < 0 ? 0 : clamp(r.t - r.rang, 0, CFG.freeze))) : n; }
-export function closesAt(S, x, y) { return latest(S).D[y * S.world.W + x]; } // момент t, после которого из клетки уже не уйти домой
-export function farRow(S) { const e = earliest(S, CFG.start, 0, 0).T, D = latest(S).D; let far = 1; for (let i = S.world.W; i < e.length; i++) if (e[i] + 1 <= D[i]) far = i / S.world.W | 0; return far; } // дальний ряд, до которого сегодня можно дойти и вернуться
-
-export function floodIn(S, x, y) { const s = tideMap(S).shut[y * S.world.W + x], t = here(S).t;
-  return t > s + EPS ? 0 : Math.min(NEVER, Math.floor(s - t + EPS) + 1); }
-
-export function wayHome(S) {
-  const r = S.run; if (!r || r.y === 0) return { ok: true, cost: 0, margin: NEVER, cells: [], closes: -1 };
-  const { W } = S.world, i = r.y * W + r.x, { D, next } = latest(S), ok = D[i] >= r.t - EPS, margin = ok ? Math.min(NEVER, Math.floor(D[i] - r.t + EPS)) : 0;
-  const far = trace2(next, i, W), closes = D[i] === Infinity ? -1 : blockedAt(S, far, ok ? r.t + margin + 1 : r.t);
-  if (!ok) return { ok, cost: Infinity, margin: 0, cells: [], closes };
-  // Показываем самую короткую из дорог, которые дождутся (до 8 шагов промедления): по ней и ложится луч.
-  const e = earliest(S, r.x, r.y, r.t + Math.min(margin, CFG.warn)); let h = -1; for (let x = 0; x < W; x++) if (e.T[x] < (h < 0 ? Infinity : e.T[h])) h = x;
-  const cells = h < 0 ? far : trace(e.prev, h), m = tideMap(S); let t = r.t;
-  for (let k = 1; k < cells.length; k++) t += costAt(m, cells[k], t, cells[k] % W !== cells[k - 1] % W && (cells[k] / W | 0) !== (cells[k - 1] / W | 0));
-  return { ok, cost: t - r.t, margin, cells: cells.slice(1), closes };
-}
-function trace2(next, i, W) { const out = [i]; while (i >= W && next[i] >= 0) out.push(i = next[i]); return out; }
-// Первая клетка на дороге, которая не пустит, если выйти в момент t.
-function blockedAt(S, cells, t) { const m = tideMap(S), W = m.W;
-  for (let k = 1; k < cells.length; k++) { const a = cells[k - 1], b = cells[k], x = a % W, y = a / W | 0, dx = b % W - x, dy = (b / W | 0) - y;
-    if (t > m.shut[b] + EPS) return b;
-    if (t > openTill(m, x, y, dx, dy) + EPS) { const p = y * W + x + dx, q = (y + dy) * W + x; return m.shut[p] > m.shut[q] ? p : q; }
-    t += costAt(m, b, t, dx && dy); }
-  return cells.length > 1 ? cells[1] : cells[0]; }
-
-/* =====================================================================
-   ПОХОД
-   ===================================================================== */
-export function newGame(seed) {
-  return { v: 1, seed, day: 1, money: 0, up: { lamp: 0, boots: 0, bag: 0, road: 0 }, world: makeWorld(seed), taken: {}, run: null, done: false, freshDay: 0 };
-}
-export function startDay(S) {
-  if (S.run || S.done) return [];
-  const low = lowOf(S), items = morning(S);
-  S.run = { x: CFG.start, y: 0, t: 0, water: low, low, bag: [], lens: null, bell: 0, bellUsed: false, cut: false, rang: -1, left: false, warned: false, spare: Infinity };
-  return [{ k: 'day', day: S.day, low }, { k: 'fresh', items }];
-}
-// Утренние находки: только там, откуда сегодня можно вернуться, и не вплотную к тому, что уже лежит.
-function morning(S) {
-  const pre = 'f' + S.day + '_', w = S.world; if (S.freshDay === S.day) return w.items.filter(o => o.id.startsWith(pre) && !S.taken[o.id]);
-  S.freshDay = S.day; const r = mulberry32(S.seed * 7919 + S.day * 104729), e = earliest(S, CFG.start, 0, 0).T, D = latest(S).D, m = tideMap(S), busy = [...busyCells(S)], spots = [], out = []; let have = 0, lie = 0, dry = 0;
-  const lying = new Set(w.items.filter(o => !S.taken[o.id]).map(o => o.y * w.W + o.x));
-  for (let i = w.W; i < e.length; i++) { if (w.solid[i]) continue; const on = lying.has(i); if (m.dry[i] >= 0) { dry++; if (on) lie++; } if (on && e[i] <= D[i]) have++; if (i >= w.W * 2 && m.dry[i] >= 0 && e[i] + 2 <= D[i]) spots.push(i); }
-  const want = Math.min(CFG.freshMax, Math.floor(dry * CFG.crowd) - lie, Math.max(1, CFG.freshTo[S.up.lamp] - have));
-  while (out.length < want) { const i = snug(w.W, spots, busy, CFG.gap, r); if (i < 0) break; const kinds = CFG.loot[w.zone[i]][out.length < CFG.freshRich ? 'pocket' : 'side'], type = kinds[r() * kinds.length | 0]; busy.push(i);
-    out.push({ id: pre + out.length, type, x: i % w.W, y: i / w.W | 0, value: CFG.value[type] }); }
-  w.items.push(...out); return out.slice();
-}
-// Свободная клетка, которая отнимает меньше всего места у следующих находок: иначе на коротком берегу всё не уложить.
 function snug(W, cells, busy, gap, r) { const free = cells.filter(i => busy.every(b => apart(W, b, i) >= gap)); let best = -1, bs = Infinity;
   for (let n = Math.min(12, free.length); n > 0; n--) { const i = free[r() * free.length | 0]; let s = 0; for (const c of free) if (apart(W, c, i) < gap) s++; if (s < bs) { bs = s; best = i; } } return best; }
 const apart = (W, a, b) => Math.max(Math.abs(a % W - b % W), Math.abs((a / W | 0) - (b / W | 0)));
-function busyCells(S) { const w = S.world, at = o => o.y * w.W + o.x; return new Set([...w.items, ...w.lens].filter(o => !S.taken[o.id]).map(at).concat(at(w.goal))); }
-
-export function canStep(S, dx, dy) {
-  const r = S.run, w = S.world; if (!r) return { ok: false, cost: 0, depth: 0, why: 'edge' };
-  const x = r.x + dx, y = r.y + dy; if ((!dx && !dy) || x < 0 || y < 0 || x >= w.W || y >= w.L) return { ok: false, cost: 0, depth: 0, why: 'edge' };
-  const m = tideMap(S), i = y * w.W + x, depth = y ? r.water - ground(S, x, y) : -NEVER; if (w.solid[i]) return { ok: false, cost: 0, depth, why: 'solid' };
-  if (r.t > openTill(m, r.x, r.y, dx, dy) + EPS) { const walls = r.t <= m.shut[i] + EPS && w.solid[r.y * w.W + x] && w.solid[y * w.W + r.x]; return { ok: false, cost: 0, depth, why: walls ? 'solid' : 'deep' }; }
-  return { ok: true, cost: costAt(m, i, r.t, dx && dy), depth, why: '' };
-}
-
-export function step(S, dx, dy) {
-  const c = canStep(S, dx, dy); if (!c.ok) return [];
-  const r = S.run, w = S.world, m = tideMap(S), wade = r.t > m.dry[(r.y + dy) * w.W + r.x + dx] + EPS; r.x += dx; r.y += dy; const i = r.y * w.W + r.x;
-  spend(r, c.cost); if (r.y) r.left = true;
-  const ev = [{ k: 'step', x: r.x, y: r.y, cost: c.cost, wade, road: m.fast[i] === 1 }], lying = o => o.x === r.x && o.y === r.y && !S.taken[o.id];
-  const lens = w.lens.find(lying); if (lens && !r.lens) { r.lens = lens.id; S.taken[lens.id] = true; ev.push({ k: 'lens', id: lens.id }); }
-  const it = w.items.find(lying);
-  if (it) { if (r.bag.length < CFG.bag[S.up.bag]) { r.bag.push(it); S.taken[it.id] = true; ev.push({ k: 'pick', id: it.id, type: it.type, value: it.value }); } else ev.push({ k: 'full' }); }
-  if (r.x === w.goal.x && r.y === w.goal.y) { S.done = true; cash(S, r.bag); S.run = null; ev.push({ k: 'final' }); return ev; }
-  if (r.y === 0) return r.left ? ev.concat(comeHome(S)) : ev;
-  if (!r.cut) { const left = latest(S).D[i] - r.t; // только запас: саму дорогу считает wayHome, когда её спросят
-    if (left < -EPS) { r.cut = true; ev.push({ k: 'cut', closes: wayHome(S).closes }); }
-    else if (!r.warned) { const m = Math.floor(left + EPS), low = m <= CFG.warn; // запас мал второй шаг подряд и всё тает — или уже на самом краю
-      if (m <= CFG.warnMin || (low && r.left && left < r.spare - EPS && r.spare <= CFG.warn + 1)) { r.warned = true; ev.push({ k: 'bell', margin: m }); } } r.spare = left; }
-  if (r.cut && (r.t > m.shut[i] + EPS || !DIRS.some(([a, b]) => canStep(S, a, b).ok))) ev.push(...sweep(S));
-  return ev;
-}
-function cash(S, items) { const money = items.reduce((a, o) => a + o.value, 0); S.money += money; return money; }
-function comeHome(S) {
-  const r = S.run, ev = [{ k: 'home', items: r.bag.slice(), money: cash(S, r.bag) }];
-  if (r.lens) { S.up.lamp = Math.min(CFG.tide.length - 1, S.up.lamp + 1); ev.push({ k: 'lampUp', level: S.up.lamp, low: lowOf(S) }); }
-  S.run = null; S.day++; return ev;
-}
-export function giveUp(S) { return S.run && S.run.cut ? sweep(S) : []; }
-function sweep(S) { // половина добычи (через одну, начиная с лучшей) остаётся, остальное и линзу прибивает ближе к берегу
-  const r = S.run, w = S.world, best = r.bag.slice().sort((a, b) => b.value - a.value), kept = best.filter((o, n) => n % 2 === 0), gone = best.filter((o, n) => n % 2);
-  const washed = []; cash(S, kept); S.run = null; S.day++;
-  const lens = r.lens && w.lens.find(o => o.id === r.lens);
-  for (const o of lens ? [lens, ...gone] : gone) { delete S.taken[o.id]; const c = ashore(S, o); o.x = c % w.W; o.y = c / w.W | 0; washed.push({ id: o.id, x: o.x, y: o.y }); }
-  return [{ k: 'swept', kept, washed }];
-}
-function ashore(S, o) { // свободная клетка на 30% ближе к берегу, поближе к главной гряде: туда точно можно вернуться
-  const w = S.world, y = Math.max(2, Math.min(Math.round(o.y * CFG.drift), farRow(S) - 1)), D = latest(S).D, T = earliest(S, CFG.start, 0, 0).T, busy = busyCells(S), main = (w.path || []).filter(i => Math.abs((i / w.W | 0) - y) <= 1); let best = -1, bs = Infinity;
-  for (let Y = y - 1; Y <= y + 1; Y++) for (let x = 0; x < w.W; x++) { const i = Y * w.W + x; if (Y < 1 || Y >= w.L || w.solid[i] || busy.has(i) || T[i] + 1 > D[i]) continue;
-    const off = Math.min(...main.map(p => Math.abs(p % w.W - x)), w.W), s = Math.abs(Y - y) * 3 + Math.max(0, off - 1) * 4 + Math.abs(x - o.x) * .2 + [...busy].filter(b => apart(w.W, b, i) < CFG.gap).length * 2; if (s < bs) { bs = s; best = i; } }
-  return best < 0 ? o.y * w.W + o.x : best;
-}
-export function ringTower(S) {
-  const r = S.run; if (!r || r.bellUsed || !nearTower(S)) return [];
-  r.bellUsed = true; r.rang = r.t; r.warned = false; r.spare = Infinity; spend(r, 0); return [{ k: 'tower' }];
-}
-export function nearTower(S) { const r = S.run; return !!r && S.world.marks.some(k => k.model === 'belltower' && r.x >= k.x - 1 && r.x <= k.x + k.w && r.y >= k.y - 1 && r.y <= k.y + k.l); }
-
-/* ---------- покупки и сохранение ---------- */
-const COST = { boots: 'bootCost', bag: 'bagCost', road: 'roadCost' };
-export function price(S, what) { return CFG[COST[what]][S.up[what] + 1] ?? null; }
-export function buy(S, what) { const p = price(S, what); if (S.run || p === null || S.money < p) return null; S.money -= p; return [{ k: 'buy', what, level: ++S.up[what] }]; }
-
-// Сохраняется утро: всё поднятое в незаконченном походе снова лежит на месте.
-export function dump(S) {
-  const base = makeWorld(S.seed), taken = { ...S.taken }, pos = {}, extra = []; if (S.run) { for (const o of S.run.bag) delete taken[o.id]; if (S.run.lens) delete taken[S.run.lens]; }
-  const was = {}; for (const o of [...base.items, ...base.lens]) was[o.id] = o;
-  for (const o of [...S.world.items, ...S.world.lens]) { if (!was[o.id]) { if (!taken[o.id]) extra.push([o.id, o.type, o.x, o.y]); else delete taken[o.id]; } else if (!taken[o.id] && (was[o.id].x !== o.x || was[o.id].y !== o.y)) pos[o.id] = [o.x, o.y]; }
-  return JSON.stringify({ v: 1, seed: S.seed, day: S.day, money: S.money, up: S.up, taken: Object.keys(taken), pos, extra, freshDay: S.freshDay, done: S.done });
-}
-export function load(json) {
-  let d; try { d = typeof json === 'string' ? JSON.parse(json) : json; } catch { return null; } if (!d || d.v !== 1) return null;
-  const S = newGame(d.seed), w = S.world; Object.assign(S, { day: d.day, money: d.money, up: { ...d.up }, freshDay: d.freshDay, done: d.done }); for (const id of d.taken) S.taken[id] = true;
-  for (const o of [...w.items, ...w.lens]) if (d.pos[o.id]) [o.x, o.y] = d.pos[o.id];
-  for (const [id, type, x, y] of d.extra) w.items.push({ id, type, x, y, value: CFG.value[type] });
-  return S;
-}
-
-/* =====================================================================
-   БЕРЕГ
-   Высота клетки = гребень crest(y) + сколько она выше или ниже гребня. Второе записано цифрой: 9 — гребень гряды,
-   7–8 — её бока и боковая ветка, 5–6 — седловина или карман, 3–4 — отмель, 0–2 — протока, '_' — омут;
-   v w x y z — порог своего пояса (CFG.sill): его закрывает первым; '#' — стена, 'D' — палуба парохода, которая не тонет. Протока глубже гребня ступеней на 18: в первом поясе вода
-   стоит в ней с утра, в дальних приходит примерно тогда же, когда и герой.
-   ===================================================================== */
 const DECK = 10, LEVEL = [-21, -18, -15.5, -13, -10.5, -8, -6, -4, -2, 0], REL = c => c === '#' ? 1 : c === 'D' ? DECK : c === '_' ? -25 : 'vwxyz'.includes(c) ? CFG.sill['vwxyz'.indexOf(c)] : LEVEL[c];
 export function crest(y) { return CFG.bank.top - CFG.rise * y; } // высота гребня в ряду y
 
@@ -381,9 +226,6 @@ function smooth(w) { const { W, L, h, gully, solid } = w, land = i => !gully[i] 
   for (const i of w.path) if (land(i)) h[i] = crest(i / W | 0) + clamp(h[i] - crest(i / W | 0), -.3, .3);
   for (let on = true; on;) { on = false; for (let i = W; i < W * L; i++) if (land(i)) { const x = i % W, y = i / W | 0; for (const [dx, dy] of DIRS) { const X = x + dx, Y = y + dy, c = Y * W + X; if (X < 0 || X >= W || Y < 1 || Y >= L || !land(c)) continue; if (h[c] > h[i] + CFG.slope + 1e-5) { h[i] = h[c] - CFG.slope; on = true; } } } } }
 
-/* ---------- генератор: берег по номеру ----------
-   Та же грамматика, что у ручного: в каждом поясе высокая дорога с одной стороны, низкая ветка с другой, между ними
-   жёлоб с приметой, а за низкой перемычкой — карман. Стороны, провалы, места карманов и находок решает сид. */
 function grownWorld(seed) { for (let k = 0; k < 60; k++) { const w = tryGrow(seed, mulberry32(seed * 1000003 + k * 7717)); if (w) return w; } throw new Error('берег ' + seed + ' не построился'); }
 
 function tryGrow(seed, r) {
@@ -444,3 +286,4 @@ function tryGrow(seed, r) {
     put(own.filter(i => main.has(i)), t.ridge, CFG.spread[0], CFG.gap); put(own.filter(i => !main.has(i) && !inPocket.has(i) && w.h[i] - crest(i / W | 0) > -11), t.side, b.z ? CFG.spread[1] : 4, CFG.gap); }
   return w;
 }
+

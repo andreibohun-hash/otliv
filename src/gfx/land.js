@@ -2,7 +2,6 @@
 import { LOOK } from './look.js';
 import { T } from './bake.js';
 import { COMMON } from './glsl.js';
-import { ZONE } from './zone.js';
 
 const half = T.DataUtils.toHalfFloat, { VS } = LOOK, clamp = (x, a, b) => x < a ? a : x > b ? b : x, sst = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export function rnd(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -125,7 +124,7 @@ export const GRID = 'precision highp float; precision highp sampler2D; uniform f
 const v3 = a => `vec3(${a.map(x => x.toFixed(4)).join(', ')})`, DK = (.085 / VS).toFixed(4);
 export function sandMaterial(U) {
   return new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: U, vertexShader: GRID + 'out vec3 vW; void main() { vec3 q = vec3(position.x, 0., position.z + uGridZ); q.y = bedAt(q.xz); vW = q; gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.); }',
-    fragmentShader: COMMON + ZONE + `in vec3 vW; out vec4 o; uniform vec3 uRoadC;
+    fragmentShader: COMMON + `in vec3 vW; out vec4 o; uniform vec3 uRoadC;
 void main() { vec2 p = vW.xz; vec4 B = texture(tLandB, landUV(p)); vec3 V = uCam - vW; float m = length(V); V /= m; m *= FARK;
   // под водой рябь двигает рисунок дна — дешёвое преломление
   float dz = (uWL - vW.y) * ${DK}; vec2 wob = (texture(tN2, p * .22 + uT * .013).xy + texture(tN2, p * .31 - uT * vec2(.016, .009)).xy - 1.) * .16 * sst(.0, .16, dz); p += wob; vec4 A = texture(tLandA, landUV(p)); A.b *= .42; vec4 M = texture(tMask, landUV(p));
@@ -163,5 +162,5 @@ void main() { vec2 p = vW.xz; vec4 B = texture(tLandB, landUV(p)); vec3 V = uCam
   // край следа волны: засохшее кружево пены
   if (lip > .01) { vec4 fx = texture(tFoam, p * .62), fy = texture(tFoam, p * 1.7 + .3); float la = lip * sst(.30, .05, fx.r) + lip * .75 * sst(.16, .03, fy.g) + lip * .28; c = mix(c, vec3(.96, .95, .97) * E, sat(la) * .85 * step(0., up)); }
   c += vec3(1.6, .16, .08) * M.g * (.35 + .35 * sin(uT * 7.)) * step(-.5, up);
-  c = zoned(c, vW.xz, step(-.35, up)); c = underwater(c, vec3(vW.x, vW.y, vW.z), 1.); o = vec4(mist(c, vW), 1.); }` });
+  c = underwater(c, vec3(vW.x, vW.y, vW.z), 1.); o = vec4(mist(c, vW), 1.); }` });
 }
